@@ -18,10 +18,10 @@ One deployable unit: the FastAPI app object `app.main:app`.
 | Persistence | Engine for `sqlite:///./todo.db` with `NullPool`; `SessionLocal`; ORM models `User`, `TodoList`, `Todo` (UUID string keys, `position` columns, composite indexes on owner + position, ORM `cascade="all, delete-orphan"`); `init_db()` via `create_all`; `get_db()` session dependency | `src/app/database.py` |
 | Auth and request deps | In-memory `sessions` dict (UUID session id, 1 hour expiry); `get_current_user_id` (raises 401) and `get_optional_user_id` cookie dependencies; `session_id` cookie set httponly, `samesite=lax`, `max_age=3600`; `is_htmx_request` | `src/app/core/deps.py` |
 | Page routes | `GET /` redirects by session; `GET /login`, `GET /register`; `GET /app` redirects to the first list or renders the empty state; `GET /app/lists/{list_id}` renders the full app page | `src/app/routes/pages.py` |
-| Auth routes | `POST /auth/login` (plain-text password compare, `next` checked by `is_safe_redirect`), `POST /auth/register` (auto-login), `POST /auth/logout`; responses carry `HX-Redirect` | `src/app/routes/auth.py` |
-| List routes | `/api/lists`: `GET` (sidebar fragment), `POST` (create, appends at max position + 1), `GET/PUT/DELETE /{list_id}`, `POST /reorder` (takes ordered `list_id` form values; reads the active list from the `Referer` header) | `src/app/routes/todo_lists.py` |
-| Todo routes | `/api/todos`: `GET /search` (`ilike` on title within a list), `POST` (quick add, title only), `GET/PUT/DELETE /{todo_id}`, `PATCH /{todo_id}/toggle`, `POST /{todo_id}/reorder` (shifts positions between old and new index); `_verify_list_access` enforces ownership through the parent list (403 on mismatch) | `src/app/routes/todos.py` |
-| Template helpers | `is_overdue`, `is_due_today` (calendar-day comparison), `format_date`, `format_date_input`; each router registers them as Jinja globals | `src/app/utils.py` |
+| Auth routes | `POST /auth/login` (email format via `EmailStr._validate`, plain-text password compare, `next` checked by `is_safe_redirect`), `POST /auth/register` (email format, password at least 6 characters, confirmation match, unique email; then auto-login), `POST /auth/logout`; success responses carry `HX-Redirect`, validation failures render `partials/error.html` | `src/app/routes/auth.py` |
+| List routes | `/api/lists`: `GET` (sidebar fragment), `POST` (create, position `(max_pos or -1) + 1`, meant to append but yields `0` again when the max is `0`; requirements GAP-D01), `GET/PUT/DELETE /{list_id}`, `POST /reorder` (takes ordered `list_id` form values; reads the active list from the `Referer` header, looked up by id without an owner filter). Create and delete answer with `HX-Redirect` | `src/app/routes/todo_lists.py` |
+| Todo routes | `/api/todos`: `GET /search` (`ilike` on title within a list), `POST` (quick add, title only), `GET/PUT/DELETE /{todo_id}`, `PATCH /{todo_id}/toggle`, `POST /{todo_id}/reorder` (shifts positions between old and new index); `_verify_list_access` enforces ownership through the parent list (403 for a foreign todo; 404 "List not found" for search and create on a foreign list) | `src/app/routes/todos.py` |
+| Template helpers | `is_overdue`, `is_due_today` (calendar-day comparison), `format_date`, `format_date_input`; the `pages`, `todo_lists` and `todos` routers register them as Jinja globals (`auth` does not; `main.py` imports them but does not register them) | `src/app/utils.py` |
 | Pydantic models | `LoginRequest`, `RegisterRequest`, `TodoCreate/Update`, `TodoListCreate/Update` with field validators. No route imports them: routes take `Form()` fields and validate inline. Only `tests/test_models.py` uses them | `src/app/models/` |
 | Templates | `base.html` (CDN assets), full pages `login.html`, `register.html`, `app.html` (sidebar, main area, Shoelace dialogs); fragments in `partials/` returned by API routes, including out-of-band count updates (`todo_item_with_oob.html`, `todo_deleted_oob.html`) | `src/app/templates/` |
 | Client script | Theme toggle persisted in `localStorage`; SortableJS setup for sidebar lists (triggers HTMX `end` on the form) and todos (`htmx.ajax` POST to `/reorder`); edit and delete dialogs fed from `data-*` attributes; re-binds handlers on `htmx:afterSwap`; error toast on `htmx:responseError`; adds no-cache headers on `htmx:configRequest` | `src/app/static/js/app.js` |
@@ -37,6 +37,7 @@ One deployable unit: the FastAPI app object `app.main:app`.
 5. Side effects on other regions: create, toggle and delete of a todo return an `hx-swap-oob` span that updates the sidebar's incomplete count `#list-{id}-count` (`src/app/templates/partials/todo_item_with_oob.html`, `todo_deleted_oob.html`).
 6. Reordering: SortableJS drag events either submit the sidebar form (`hx-trigger="end"` on `#sidebar-lists`) or call `htmx.ajax` with the new index; the server rewrites `position` values (`src/app/static/js/app.js`, `src/app/routes/todo_lists.py`, `src/app/routes/todos.py`).
 7. Unauthenticated API call: `get_current_user_id` raises 401; the handler in `main.py` answers HTMX requests with `HX-Redirect` to `/login?next=...` (API paths fall back to `next=/app`).
+8. (new) Non-HTMX requests that hit the same 401 handler get a plain 302 redirect to `/login?next=...`; page routes in `pages.py` do not use the 401 path at all but check `get_session` themselves and redirect (`src/app/main.py`, `src/app/routes/pages.py`).
 
 ## Integration Points
 <!-- External services, APIs, databases the system depends on. -->
@@ -49,6 +50,7 @@ One deployable unit: the FastAPI app object `app.main:app`.
 | HTMX via unpkg CDN | Declarative AJAX and fragment swaps | `src/app/templates/base.html` |
 | SortableJS via jsDelivr CDN | Drag-and-drop reordering of lists and todos | `src/app/templates/base.html` |
 | Browser `localStorage` | Persists the theme choice (`theme` key) | `src/app/static/js/app.js` |
+| Uvicorn ASGI server (new) | Serves `app.main:app` with `--reload` on host `0.0.0.0`, after `uv sync` | `run.sh` |
 
 ## Key Constraints
 <!-- Architectural decisions or constraints that shape the system. Reference ADRs if available. -->
@@ -68,10 +70,10 @@ One deployable unit: the FastAPI app object `app.main:app`.
 
   | File | Covers | Tests |
   |------|--------|-------|
-  | `tests/test_auth.py` | Register, login, logout, `next` redirect, open-redirect guard, protected pages and API 401 | 13 |
+  | `tests/test_auth.py` | Register, login, logout, `next` redirect, open-redirect guard; unauthenticated `/app` and `/api/lists` (non-HTMX) get a 302 to `/login` | 13 |
   | `tests/test_todo_lists.py` | List CRUD, empty-name error, cascade to todos, reorder | 8 |
   | `tests/test_todos.py` | Todo CRUD, toggle, OOB count on delete, reorder up and down, search (case-insensitive, empty query), cross-user access | 13 |
-  | `tests/test_integration.py` | Multi-step user journeys (register to verify after re-login), cascades, `next` on protected routes, count updates, search | 6 |
+  | `tests/test_integration.py` | Multi-step user journeys (register to verify after re-login), cascades (list delete via the API; user delete via the ORM session directly), `next` on protected routes, count updates, search | 6 |
   | `tests/test_models.py` | Pydantic validators in `src/app/models/` | 19 |
   | `tests/test_utils.py` | `is_overdue` and `is_due_today` calendar-day semantics | 4 |
 

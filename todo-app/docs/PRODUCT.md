@@ -14,16 +14,20 @@ People keep tasks in several places (notes, mail, paper) and lose track of what 
 ## Value Propositions
 - Adding a todo takes one field and Enter.
 - Overdue and due-today items stand out without opening them.
-- Lists stay private to their owner.
+- Lists stay private to their owner unless the owner shares one, view-only, with specific users.
 
 ## Product Principles
-- Personal before collaborative: every feature works for one person on their own lists.
+- Personal before collaborative: every feature works for one person on their own lists; sharing is opt-in, per list, and leaves the owner in control.
 - Fast capture over rich structure: the quick-add path stays one field.
 
 ## Non-Goals
-- **Multi-user sharing of lists.** Lists belong to one owner, and no other user can see or change them. Sharing, invitations and roles are out of scope for this product.
 - Team or project management features (assignment, workflows, reporting).
 - Native mobile apps; the responsive web UI is the mobile experience.
+
+## Proportionality
+- **Stage**: prototype
+- **Scale**: a handful of users per participant's machine · small data · one local process · course maintainers
+- **Standing technical non-goals**: no new services, no external infrastructure, no config surface
 
 ## Success Metrics
 ### North Star
@@ -47,3 +51,4 @@ People keep tasks in several places (notes, mail, paper) and lose track of what 
 | Decision | Rationale | Date |
 |----------|-----------|------|
 | Lists are private to their owner | Keeps the product personal and the data model simple | 2026-11-09 |
+| Owners may share a list view-only with specific users; editing stays owner-only (supersedes the row above) | Others need to see a list without retyping it; view-only keeps the owner in control (`docs/specs/let-people-share-their-lists/prd.md`) | 2026-12-02 |
