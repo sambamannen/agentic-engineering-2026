@@ -51,7 +51,7 @@ The owner shares a list once, and the recipient sees the owner's live list whene
 
 | Metric | Baseline | Target | How observed |
 |--------|----------|--------|--------------|
-| Share of shares opened by their recipient at least once | 0% (no sharing exists) | ≥ 70% of shares created in a period, counted over that period | The first-open time each share records (FR5), counted with a query over all shares, ended (revoked or left) ones included |
+| Share of shares opened by their recipient at least once | 0% (no sharing exists) | ≥ 70% of shares created in a period, counted over that period | The first-open time each share records (FR5), counted with a query over all shares of lists that still exist, ended (revoked or left) ones included. Shares of deleted lists are removed with the list and drop out of the count |
 
 
 ## Scope
@@ -181,7 +181,7 @@ View-only sharing of a list between registered users: the owner shares by email 
 - None. The Share dialog follows the existing Shoelace dialogs in `app.html`, and "Shared with me" follows the existing sidebar list section (Decisions Log).
 
 ### Data Requirements
-- A share links one list to one recipient user, with view-only access, the time it was created, the time the recipient first opened it (empty until then), and the time it ended (empty while active). Revoke and leave set the ended time instead of deleting the share, so the success metric counts every share ever created. There is at most one active share per list and recipient; re-sharing after it ended creates a new share.
+- A share links one list to one recipient user, with view-only access, the time it was created, the time the recipient first opened it (empty until then), and the time it ended (empty while active). Revoke and leave set the ended time instead of deleting the share, so the success metric counts every share of a list that still exists. There is at most one active share per list and recipient; re-sharing after it ended creates a new share.
 - Deleting a list, or deleting either user, removes its shares, through ORM cascades (SQLite foreign keys are not enforced, `docs/DECISIONS.md`), proven by a test. The app has no user-deletion route.
 - How this is modelled is left to `andthen:decide` (Open Questions). Settled by [ADR-003](../../adrs/ADR-003-list-share-access-model.md).
 
@@ -247,6 +247,8 @@ View-only sharing of a list between registered users: the owner shares by email 
 | An email with no account gets "No user with that email" | A prototype with a handful of known users; showing a typo plainly is more useful than hiding which accounts exist | The same message either way; pending invites |
 | Shared lists sit in a separate "Shared with me" sidebar section with the owner's email | Easy to tell apart from your own lists, and no question of where they sort | Mixed into your own lists with a badge |
 | Recipients can leave a share | Otherwise a recipient is stuck with shares they never asked for | Only the owner revokes |
+| The success metric counts shares of lists that still exist; deleting a list removes its shares from the count | Settled in planning: ADR-003 cascades a list's shares on delete, and at a handful of users the bias is small and visible. Keeping shares past their list would change ADR-003's storage | Keep shares after the list is deleted (nullable list link or soft-deleted lists) |
+| A recipient's sidebar reorder that names a shared list is ignored (200, nothing changes) rather than answered 403 | Per ADR-003, `reorder_lists` is a collection route over the user's own lists; the Security requirement's "refuse" is met because nothing changes, and the UI never sends a shared id | Answer 403 when any shared id appears |
 | Revoke and leave end a share instead of deleting it | Keeps the success metric honest: deleted shares would silently drop out of the count | Count active shares only; drop the metric |
 | A user without access gets each route's existing not-found response; a recipient's change request gets 403 | No behaviour change beyond sharing; follows existing conventions | Unify every route to 404; return a 200 error fragment |
 | A first open is the full list page load or the list content loaded by clicking a "Shared with me" entry | These are the moments the recipient actually looks at the list. Sidebar entries load the list as a fragment (`partials/todo_list_item.html`), so counting full page loads alone would undercount the success metric | Full page loads only, with shared entries forced to load the full page; counting search and other fragments too |

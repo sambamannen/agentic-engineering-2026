@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "2",
+  "prd": "docs/specs/let-people-share-their-lists/prd.md",
+  "overview": {
+    "summary": "View-only list sharing: an owner shares a list by email, the recipient reads it under \"Shared with me\", changes are refused, shares can be revoked or left, and first opens are recorded for the success metric."
+  },
+  "sharedDecisions": [
+    {
+      "title": "Single-list access contract",
+      "description": "S01 adds the ListShare model and get_list_access(db, list_id, user_id) in src/app/core/access.py exactly as ADR-003 decides: it returns the list, the caller's role (\"owner\" or \"recipient\") and the active share (None for the owner), or nothing when the caller has no access. Templates that render a single list receive that role in their context under the name `role`, and show owner-only controls only when role == \"owner\". Later stories consume this contract and do not change its signature or the meaning of an active share (ended_at IS NULL).",
+      "stories": [
+        "S01",
+        "S02",
+        "S03",
+        "S04"
+      ]
+    },
+    {
+      "title": "Share routes, recipients partial and test helpers",
+      "description": "Share routes live in src/app/routes/todo_lists.py: POST /api/lists/{list_id}/shares (S01), GET /api/lists/{list_id}/shares and DELETE /api/lists/{list_id}/shares/{share_id} (S03), POST /api/lists/{list_id}/leave (S03). S01 creates the recipients partial partials/share_recipients.html; its context carries the active ListShare objects (id and recipient email), so S03 can add a revoke control per share id. On these routes a recipient gets the error partial \"Not authorized\" with 403, and a user without access the error partial \"List not found\" with 404. S01 defines the helpers in tests/test_sharing.py for a second signed-in user and for creating a share (active or ended), and later stories reuse them.",
+      "stories": [
+        "S01",
+        "S03",
+        "S04"
+      ]
+    }
+  ],
+  "bindingConstraints": [
+    {
+      "featureId": "NFR-Security",
+      "anchor": "docs/specs/let-people-share-their-lists/prd.md#non-functional-requirements"
+    },
+    {
+      "featureId": "FR3",
+      "anchor": "docs/specs/let-people-share-their-lists/prd.md#fr3-shared-with-me"
+    }
+  ],
+  "stories": [
+    {
+      "id": "S01",
+      "name": "Share and view a list",
+      "dependsOn": [],
+      "status": "pending",
+      "fis": "s01-share-and-view-a-list.md",
+      "completedTaskIds": [],
+      "scope": "Walking skeleton of the share-and-view flow: the owner opens the Share dialog on their list and adds a recipient by email (all of FR1, including the trimmed, case-insensitive matching); the recipient sees the list in a \"Shared with me\" sidebar section with the owner's email and incomplete-todo count, and opens it read-only with search. Introduces the share storage and the single-list access helper, and moves the read routes onto it. Changing routes keep refusing anyone but the owner as they do today; turning that refusal into 403 for recipients belongs to S02.",
+      "sourceRefs": [
+        "docs/specs/let-people-share-their-lists/prd.md#fr1-share-a-list-by-email",
+        "docs/specs/let-people-share-their-lists/prd.md#fr3-shared-with-me",
+        "docs/specs/let-people-share-their-lists/prd.md#non-functional-requirements",
+        "docs/specs/let-people-share-their-lists/prd.md#edge-cases"
+      ],
+      "provenance": null,
+      "assetRefs": [
+        "docs/adrs/ADR-003-list-share-access-model.md",
+        "docs/adrs/ADR-002-schema-evolution-create-all.md",
+        "docs/adrs/ADR-001-inline-route-validation.md"
+      ],
+      "sequencing": "First: every other story consumes the share storage, the access helper and the read-only rendering it introduces."
+    },
+    {
+      "id": "S02",
+      "name": "Recipient lockout",
+      "dependsOn": [
+        "S01"
+      ],
+      "status": "pending",
+      "fis": "s02-recipient-lockout.md",
+      "completedTaskIds": [],
+      "scope": "Every route that changes a list or its todos goes through the access helper: a recipient gets 403 and nothing changes, and a user without access gets the response that route gives a nonexistent list today. Retires the old todo-level ownership check. Covers the PRD's Security requirements route by route.",
+      "sourceRefs": [
+        "docs/specs/let-people-share-their-lists/prd.md#fr3-shared-with-me",
+        "docs/specs/let-people-share-their-lists/prd.md#non-functional-requirements"
+      ],
+      "provenance": null,
+      "assetRefs": [
+        "docs/adrs/ADR-003-list-share-access-model.md"
+      ],
+      "sequencing": "After S01, whose helper it applies to the changing routes; before S03, which edits the same route modules."
+    },
+    {
+      "id": "S03",
+      "name": "Revoke and leave",
+      "dependsOn": [
+        "S02"
+      ],
+      "status": "pending",
+      "fis": "s03-revoke-and-leave.md",
+      "completedTaskIds": [],
+      "scope": "The owner's Share dialog lists current recipients and revokes each one; a recipient leaves a shared list from its page and lands back on their own lists. Both end the share rather than delete it, so access goes away while the share stays countable, and sharing again afterwards creates a new share.",
+      "sourceRefs": [
+        "docs/specs/let-people-share-their-lists/prd.md#fr2-manage-recipients",
+        "docs/specs/let-people-share-their-lists/prd.md#fr4-leave-a-shared-list",
+        "docs/specs/let-people-share-their-lists/prd.md#edge-cases"
+      ],
+      "provenance": null,
+      "assetRefs": [
+        "docs/adrs/ADR-003-list-share-access-model.md"
+      ],
+      "sequencing": "After S02: it edits the same list routes and templates, and relies on refused access for ended shares."
+    },
+    {
+      "id": "S04",
+      "name": "Record first open",
+      "dependsOn": [
+        "S03"
+      ],
+      "status": "pending",
+      "fis": "s04-record-first-open.md",
+      "completedTaskIds": [],
+      "scope": "The first time a recipient opens a shared list, by its full page or by clicking its \"Shared with me\" entry, the time is recorded on that share and never overwritten; search, other fragments and the owner's own opens record nothing. Makes the success metric countable.",
+      "sourceRefs": [
+        "docs/specs/let-people-share-their-lists/prd.md#fr5-record-first-open",
+        "docs/specs/let-people-share-their-lists/prd.md#success-metrics"
+      ],
+      "provenance": null,
+      "assetRefs": [
+        "docs/adrs/ADR-003-list-share-access-model.md"
+      ],
+      "sequencing": "Last: it touches the same read routes as S01 and S03, and is the least load-bearing for the flow."
+    }
+  ]
+}
