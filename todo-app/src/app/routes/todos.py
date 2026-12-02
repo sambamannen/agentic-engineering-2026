@@ -56,7 +56,6 @@ async def search_todos(
             status_code=404,
         )
 
-    list_obj = access.list
     query = db.query(Todo).filter(Todo.list_id == list_id)
 
     if q.strip():
@@ -67,7 +66,7 @@ async def search_todos(
     return templates.TemplateResponse(
         request=request,
         name="partials/todos_list.html",
-        context={"todos": todos, "list": list_obj, "search_query": q, "role": access.role},
+        context={"todos": todos, "list": access.list, "search_query": q, "role": access.role},
     )
 
 

@@ -100,6 +100,16 @@ async def create_list(
     return response
 
 
+def _error(request: Request, message: str, status_code: int = 200):
+    """Render the error partial."""
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/error.html",
+        context={"error": message},
+        status_code=status_code,
+    )
+
+
 @router.get("/{list_id}", response_class=HTMLResponse)
 async def get_list(
     request: Request,
@@ -110,13 +120,7 @@ async def get_list(
     """Get a specific list and its todos, for its owner or a recipient."""
     access = get_list_access(db, list_id, user_id)
     if not access:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "List not found"},
-            status_code=404,
-        )
-    list_obj = access.list
+        return _error(request, "List not found", 404)
 
     todos = (
         db.query(Todo)
@@ -128,17 +132,7 @@ async def get_list(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_list_content.html",
-        context={"list": list_obj, "todos": todos, "role": access.role},
-    )
-
-
-def _error(request: Request, message: str, status_code: int = 200):
-    """Render the error partial."""
-    return templates.TemplateResponse(
-        request=request,
-        name="partials/error.html",
-        context={"error": message},
-        status_code=status_code,
+        context={"list": access.list, "todos": todos, "role": access.role},
     )
 
 

@@ -251,7 +251,7 @@ class TestShareList:
 
         sign_in(client, carol)
         as_stranger = self._share(client, groceries, "third@example.com")
-        unknown = self._share(client, type("L", (), {"id": "no-such-list"}), "third@example.com")
+        unknown = client.post("/api/lists/no-such-list/shares", data={"email": "third@example.com"})
         assert as_stranger.status_code == unknown.status_code == 404
         assert b"List not found" in as_stranger.content
 

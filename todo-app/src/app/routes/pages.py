@@ -133,7 +133,6 @@ async def app_list_page(
         .all()
     )
 
-    # Get the active list, owned or shared with the user
     access = get_list_access(db, list_id, user_id)
     if not access:
         return RedirectResponse(url="/app", status_code=302)

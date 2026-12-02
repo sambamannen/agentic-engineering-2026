@@ -267,7 +267,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // List share button (header)
         handleIconButtonClick('.share-list-header-btn', function(e) {
             e.stopPropagation();
             const listContent = document.getElementById('list-content');
