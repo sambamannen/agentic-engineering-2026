@@ -124,6 +124,20 @@ function openEditTodoDialog(id, title, note, dueDate, priority) {
     dialog.show();
 }
 
+// Share list dialog - the form's URL is set when it opens, like the edit-list dialog
+function openShareDialog(id) {
+    const dialog = document.getElementById('share-list-dialog');
+    const form = document.getElementById('share-list-form');
+
+    document.getElementById('share-email').value = '';
+    document.getElementById('share-result').innerHTML = '';
+
+    form.setAttribute('hx-post', `/api/lists/${id}/shares`);
+    htmx.process(form);
+
+    dialog.show();
+}
+
 // Delete confirmations
 let pendingDelete = null;
 
@@ -250,6 +264,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     listContent.dataset.listDescription,
                     listContent.dataset.listColor
                 );
+            }
+        });
+
+        // List share button (header)
+        handleIconButtonClick('.share-list-header-btn', function(e) {
+            e.stopPropagation();
+            const listContent = document.getElementById('list-content');
+            if (listContent) {
+                openShareDialog(listContent.dataset.listId);
             }
         });
 

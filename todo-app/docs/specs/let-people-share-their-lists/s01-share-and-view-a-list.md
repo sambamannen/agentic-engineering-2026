@@ -176,3 +176,27 @@
 - **TI09** ADR-003's Consequences note on the "Shared with me" query says the incomplete-todo counts load in the same joined query and that a test proves the statement count (the PRD's first Open Question)
   - **Verify**: `cmd: git grep -n "test_section_costs_one_query" -- docs/adrs/ADR-003-list-share-access-model.md` – the note names the proving test
   - **SATISFIES**: SC03
+
+
+## Implementation Observations
+
+- Chain Attestation:
+  - OC01: owners share by trimmed, case-insensitive email with an exact-match tie-break and a message for every refusal (S02–S05 via TI03 `TestShareList`, TI04 `TestShareDialog`, end to end via TI08 `TestShareJourney`).
+  - OC02: recipients see active shares in a separate "Shared with me" section loaded by one statement, and read the list read-only by page, fragment, todo and search (S06–S08, S10 via TI01, TI05–TI08).
+  - OC03: strangers and ended shares get today's not-found responses (S05, S09 via TI02, TI06).
+- Falsifiability: removing each of the following made its owning test fail, and the code was then restored:
+  - the `ended_at IS NULL` filter in the sidebar query, in `get_list_access` and in the already-shared check;
+  - the exact-match tie-break;
+  - the `role == "owner"` gate in `todo_item.html`.
+- Runtime: the app ran from a copy of `src` against a scratch database, and the share flow worked end to end over HTTP. The user's `./todo.db` was not touched.
+- ASSUMPTION: the Share dialog's success response is recognised client-side by its `share-recipients` markup, which clears the email field. Errors also return 200 (ADR-001), so the status code cannot tell them apart – a dedicated `HX-Trigger` header would replace the text check.
+- NOTICED BUT NOT TOUCHING: `create_list`/`update_list` store `color` unvalidated, and it renders inside `style="background-color: …"`. Before sharing this only reached the owner's own pages; now an owner can inject CSS (tracking URL, overlay) into a recipient's sidebar and list view. Fix: validate `^#[0-9a-fA-F]{6}$` on create/update. Routing: Note (review F2), `andthen:implement-fix`.
+- NOTICED BUT NOT TOUCHING: an empty shared list shows the owner's empty-state text "Add your first task above!" to a recipient who has no quick-add (`partials/todos_list.html`). Routing: Note (review F3).
+- NOTICED BUT NOT TOUCHING: the share response lazy-loads each recipient's email, one query per active share (`partials/share_recipients.html`); fine at a handful of users. Routing: Note (review F4).
+- NOTICED BUT NOT TOUCHING: shared sidebar items have no drag-handle spacer, so their color bar and name sit 28px left of own-list items. Routing: Note (visual P3).
+- NOTICED BUT NOT TOUCHING, pre-existing: the sidebar is hidden at narrow widths with no toggle, so neither "My Lists" nor "Shared with me" can be reached on a phone; and `.list-item.active` has no dark-mode style. Routing: Note.
+- Reviewed: `andthen:review --quick --fix`, code lens only. It found 0 Fix and 4 Notes:
+  - F1 HIGH: the security lens should run over the sharing paths;
+  - F2 MEDIUM: CSS injection through the list colour;
+  - F3, F4 LOW.
+  No fixes were applied and none of the three claims was falsified. Visual validation first failed on P1 (with many shares, "Shared with me" squeezed "My Lists" out of view and overflowed). The repair round fixed that P1 plus P3-a (email not cleared) and P3-c (padding and border token); re-validation passed every view in light and dark. Still open: F1, F2, F3, F4 and the P3 alignment.

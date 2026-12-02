@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from app.core.access import get_list_access, get_shared_with_me
 from app.core.deps import get_optional_user_id, get_session
 from app.database import Todo, TodoList, User, get_db
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
@@ -100,6 +101,7 @@ async def app_page(
         context={
             "user": user,
             "lists": lists,
+            "shared_lists": get_shared_with_me(db, user_id),
             "active_list": None,
             "todos": [],
         },
@@ -131,13 +133,11 @@ async def app_list_page(
         .all()
     )
 
-    # Get the active list
-    active_list = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
-
-    if not active_list:
+    # Get the active list, owned or shared with the user
+    access = get_list_access(db, list_id, user_id)
+    if not access:
         return RedirectResponse(url="/app", status_code=302)
+    active_list = access.list
 
     # Get todos for the active list
     todos = (
@@ -153,7 +153,9 @@ async def app_list_page(
         context={
             "user": user,
             "lists": lists,
+            "shared_lists": get_shared_with_me(db, user_id),
             "active_list": active_list,
             "todos": todos,
+            "role": access.role,
         },
     )

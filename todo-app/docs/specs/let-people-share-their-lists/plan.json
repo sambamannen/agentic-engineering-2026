@@ -40,9 +40,23 @@
       "id": "S01",
       "name": "Share and view a list",
       "dependsOn": [],
-      "status": "pending",
+      "status": "done",
       "fis": "s01-share-and-view-a-list.md",
-      "completedTaskIds": [],
+      "completedTaskIds": [
+        "TI01",
+        "TI02",
+        "TI03",
+        "TI04",
+        "TI05",
+        "TI06",
+        "TI07",
+        "TI08",
+        "TI09"
+      ],
+      "verified": {
+        "at": "2026-12-02T14:08Z",
+        "summary": "uv run pytest -q -> exit=0, 92 passed in 2.90s"
+      },
       "scope": "Walking skeleton of the share-and-view flow: the owner opens the Share dialog on their list and adds a recipient by email (all of FR1, including the trimmed, case-insensitive matching); the recipient sees the list in a \"Shared with me\" sidebar section with the owner's email and incomplete-todo count, and opens it read-only with search. Introduces the share storage and the single-list access helper, and moves the read routes onto it. Changing routes keep refusing anyone but the owner as they do today; turning that refusal into 403 for recipients belongs to S02.",
       "sourceRefs": [
         "docs/specs/let-people-share-their-lists/prd.md#fr1-share-a-list-by-email",

@@ -50,6 +50,9 @@ class User(Base):
     todo_lists = relationship(
         "TodoList", back_populates="user", cascade="all, delete-orphan"
     )
+    received_shares = relationship(
+        "ListShare", back_populates="recipient", cascade="all, delete-orphan"
+    )
 
 
 class TodoList(Base):
@@ -66,6 +69,7 @@ class TodoList(Base):
 
     user = relationship("User", back_populates="todo_lists")
     todos = relationship("Todo", back_populates="todo_list", cascade="all, delete-orphan")
+    shares = relationship("ListShare", back_populates="todo_list", cascade="all, delete-orphan")
 
     __table_args__ = (Index("ix_todo_lists_user_position", "user_id", "position"),)
 
@@ -88,6 +92,22 @@ class Todo(Base):
     todo_list = relationship("TodoList", back_populates="todos")
 
     __table_args__ = (Index("ix_todos_list_position", "list_id", "position"),)
+
+
+class ListShare(Base):
+    __tablename__ = "list_shares"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    list_id = Column(String(36), ForeignKey("todo_lists.id", ondelete="CASCADE"), nullable=False)
+    recipient_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime, default=utc_now)
+    first_opened_at = Column(DateTime, nullable=True)
+    ended_at = Column(DateTime, nullable=True)  # NULL while the share is active
+
+    todo_list = relationship("TodoList", back_populates="shares")
+    recipient = relationship("User", back_populates="received_shares")
+
+    __table_args__ = (Index("ix_list_shares_recipient_ended", "recipient_id", "ended_at"),)
 
 
 def init_db() -> None:

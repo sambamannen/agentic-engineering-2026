@@ -1,0 +1,10 @@
+{% if shares %}
+<p class="share-recipients-label">Shared with</p>
+<ul class="share-recipients">
+    {% for share in shares %}
+    <li class="share-recipient" id="share-{{ share.id }}">{{ share.recipient.email }}</li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="share-recipients-empty">This list is not shared with anyone.</p>
+{% endif %}

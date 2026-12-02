@@ -46,6 +46,8 @@
                 </div>
                 {% endfor %}
             </form>
+
+            {% include "partials/shared_lists.html" %}
         </aside>
 
         <!-- Main area -->
@@ -152,6 +154,25 @@
         <div slot="footer" class="dialog-footer">
             <sl-button variant="default" onclick="document.getElementById('edit-todo-dialog').hide()">Cancel</sl-button>
             <sl-button type="submit" variant="primary">Save Changes</sl-button>
+        </div>
+    </form>
+</sl-dialog>
+
+<!-- Share List Dialog -->
+<sl-dialog label="Share List" id="share-list-dialog">
+    <form id="share-list-form"
+          hx-target="#share-result"
+          hx-swap="innerHTML"
+          hx-on::after-request="if (event.detail.xhr.responseText.includes('share-recipients')) document.getElementById('share-email').value = ''">
+        <div class="form-group">
+            <label for="share-email">Email of the person to share with</label>
+            <sl-input id="share-email" name="email" type="email" placeholder="name@example.com"></sl-input>
+        </div>
+        <div id="share-result" class="share-result"></div>
+
+        <div slot="footer" class="dialog-footer">
+            <sl-button variant="default" onclick="document.getElementById('share-list-dialog').hide()">Close</sl-button>
+            <sl-button type="submit" variant="primary">Share</sl-button>
         </div>
     </form>
 </sl-dialog>

@@ -5,11 +5,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import EmailStr
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.access import get_list_access
 from app.core.deps import get_current_user_id
-from app.database import Todo, TodoList, get_db
+from app.database import ListShare, Todo, TodoList, User, get_db
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
 
 router = APIRouter(prefix="/api/lists", tags=["lists"])
@@ -105,18 +107,16 @@ async def get_list(
     user_id: Annotated[str, Depends(get_current_user_id)],
     db: Session = Depends(get_db),
 ):
-    """Get a specific list and its todos."""
-    list_obj = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
-
-    if not list_obj:
+    """Get a specific list and its todos, for its owner or a recipient."""
+    access = get_list_access(db, list_id, user_id)
+    if not access:
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
             context={"error": "List not found"},
             status_code=404,
         )
+    list_obj = access.list
 
     todos = (
         db.query(Todo)
@@ -128,7 +128,79 @@ async def get_list(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_list_content.html",
-        context={"list": list_obj, "todos": todos},
+        context={"list": list_obj, "todos": todos, "role": access.role},
+    )
+
+
+def _error(request: Request, message: str, status_code: int = 200):
+    """Render the error partial."""
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/error.html",
+        context={"error": message},
+        status_code=status_code,
+    )
+
+
+def _resolve_recipient(db: Session, email: str) -> User | None:
+    """Find the user an owner means by a trimmed email, matching case-insensitively.
+
+    When several accounts differ only by case, only an exact match is accepted.
+    """
+    matches = db.query(User).filter(func.lower(User.email) == func.lower(email)).all()
+    if len(matches) > 1:
+        matches = [user for user in matches if user.email == email]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _active_shares(db: Session, list_id: str) -> list[ListShare]:
+    """Get a list's active shares, oldest first."""
+    return (
+        db.query(ListShare)
+        .filter(ListShare.list_id == list_id, ListShare.ended_at.is_(None))
+        .order_by(ListShare.created_at)
+        .all()
+    )
+
+
+@router.post("/{list_id}/shares", response_class=HTMLResponse)
+async def share_list(
+    request: Request,
+    list_id: str,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+    email: Annotated[str, Form()] = "",
+    db: Session = Depends(get_db),
+):
+    """Share a list view-only with an existing user, found by email."""
+    access = get_list_access(db, list_id, user_id)
+    if not access:
+        return _error(request, "List not found", 404)
+    if access.role != "owner":
+        return _error(request, "Not authorized", 403)
+
+    email = email.strip()
+    if not email:
+        return _error(request, "Email is required")
+    try:
+        EmailStr._validate(email)  # validation only; match on the trimmed input
+    except Exception:
+        return _error(request, "Invalid email format")
+
+    recipient = _resolve_recipient(db, email)
+    if not recipient:
+        return _error(request, "No user with that email")
+    if recipient.id == user_id:
+        return _error(request, "You can't share a list with yourself")
+    if any(share.recipient_id == recipient.id for share in _active_shares(db, list_id)):
+        return _error(request, "This list is already shared with that user")
+
+    db.add(ListShare(list_id=list_id, recipient_id=recipient.id))
+    db.commit()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/share_recipients.html",
+        context={"list": access.list, "shares": _active_shares(db, list_id)},
     )
 
 

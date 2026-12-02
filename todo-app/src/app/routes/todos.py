@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.access import get_list_access
 from app.core.deps import get_current_user_id
 from app.database import Todo, TodoList, get_db
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
@@ -45,10 +46,9 @@ async def search_todos(
     q: str = "",
     db: Session = Depends(get_db),
 ):
-    """Search todos by title in a specific list."""
-    # Verify list access
-    list_obj = _verify_list_access(db, list_id, user_id)
-    if not list_obj:
+    """Search todos by title in a specific list, for its owner or a recipient."""
+    access = get_list_access(db, list_id, user_id)
+    if not access:
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
@@ -56,6 +56,7 @@ async def search_todos(
             status_code=404,
         )
 
+    list_obj = access.list
     query = db.query(Todo).filter(Todo.list_id == list_id)
 
     if q.strip():
@@ -66,7 +67,7 @@ async def search_todos(
     return templates.TemplateResponse(
         request=request,
         name="partials/todos_list.html",
-        context={"todos": todos, "list": list_obj, "search_query": q},
+        context={"todos": todos, "list": list_obj, "search_query": q, "role": access.role},
     )
 
 
@@ -129,7 +130,7 @@ async def create_todo(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_item_with_oob.html",
-        context={"todo": todo, "list": list_obj, "count": count},
+        context={"todo": todo, "list": list_obj, "count": count, "role": "owner"},
     )
 
 
@@ -140,7 +141,7 @@ async def get_todo(
     user_id: Annotated[str, Depends(get_current_user_id)],
     db: Session = Depends(get_db),
 ):
-    """Get a single todo item."""
+    """Get a single todo item, for its list's owner or a recipient."""
     todo = db.query(Todo).filter(Todo.id == todo_id).first()
     if not todo:
         return templates.TemplateResponse(
@@ -150,9 +151,8 @@ async def get_todo(
             status_code=404,
         )
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
-    if not list_obj:
+    access = get_list_access(db, todo.list_id, user_id)
+    if not access:
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
@@ -163,7 +163,7 @@ async def get_todo(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_item.html",
-        context={"todo": todo},
+        context={"todo": todo, "role": access.role},
     )
 
 
@@ -237,7 +237,7 @@ async def update_todo(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_item.html",
-        context={"todo": todo},
+        context={"todo": todo, "role": "owner"},
     )
 
 
@@ -280,7 +280,7 @@ async def toggle_todo(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_item_with_oob.html",
-        context={"todo": todo, "list": list_obj, "count": count},
+        context={"todo": todo, "list": list_obj, "count": count, "role": "owner"},
     )
 
 
