@@ -127,3 +127,38 @@ class TestTodoLists:
         assert list3.position == 0
         assert list1.position == 1
         assert list2.position == 2
+
+
+INVALID_COLORS = ["red;background:url(https://evil.example/x)", "#12345", "#1234567"]
+
+
+class TestListColorValidation:
+    """Tests for list color validation."""
+
+    @pytest.mark.parametrize("color", INVALID_COLORS)
+    def test_create_list_invalid_color(self, authenticated_client, db_session, color):
+        """Test creating a list with an invalid color is rejected and not stored."""
+        response = authenticated_client.post(
+            "/api/lists",
+            data={"name": "Bad Color List", "color": color},
+        )
+        assert response.status_code == 200
+        assert b"Invalid color" in response.content
+        stored = db_session.query(TodoList).filter(TodoList.name == "Bad Color List").first()
+        assert stored is None
+
+    @pytest.mark.parametrize("color", INVALID_COLORS)
+    def test_update_list_invalid_color(
+        self, authenticated_client, test_list, db_session, color
+    ):
+        """Test updating a list with an invalid color is rejected and nothing changes."""
+        original_name = test_list.name
+        response = authenticated_client.put(
+            f"/api/lists/{test_list.id}",
+            data={"name": "Renamed", "color": color},
+        )
+        assert response.status_code == 200
+        assert b"Invalid color" in response.content
+        db_session.refresh(test_list)
+        assert test_list.color == "#3b82f6"
+        assert test_list.name == original_name

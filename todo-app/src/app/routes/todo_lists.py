@@ -1,5 +1,6 @@
 """Todo list routes."""
 
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Request, Response
@@ -22,6 +23,9 @@ templates.env.globals["is_overdue"] = is_overdue
 templates.env.globals["is_due_today"] = is_due_today
 templates.env.globals["format_date"] = format_date
 templates.env.globals["format_date_input"] = format_date_input
+
+# Same rule as the TodoListCreate/TodoListUpdate schemas in app.models.todo_list
+COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 @router.get("", response_class=HTMLResponse)
@@ -68,6 +72,13 @@ async def create_list(
             request=request,
             name="partials/error.html",
             context={"error": "Name must be 100 characters or less"},
+        )
+
+    if not COLOR_PATTERN.fullmatch(color):
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/error.html",
+            context={"error": "Invalid color"},
         )
 
     # Calculate next position
@@ -310,6 +321,13 @@ async def update_list(
             request=request,
             name="partials/error.html",
             context={"error": "Name must be 100 characters or less"},
+        )
+
+    if not COLOR_PATTERN.fullmatch(color):
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/error.html",
+            context={"error": "Invalid color"},
         )
 
     list_obj.name = name.strip()

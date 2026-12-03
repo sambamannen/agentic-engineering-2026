@@ -314,6 +314,9 @@ class TestSharedWithMe:
         entry = shared.split(f'id="list-{second.id}"')[1].split("</div>\n    </div>")[0]
         assert "Groceries" in entry and "alice@example.com" in entry
         assert '<span class="list-count">3</span>' in entry
+        empty_entry = shared.split(f'id="list-{first.id}"')[1].split(f'id="list-{second.id}"')[0]
+        assert "Trip" in empty_entry
+        assert '<span class="list-count">0</span>' in empty_entry
         assert "zed@example.com" in shared
         assert "Old plans" not in html
 
@@ -395,8 +398,10 @@ class TestRecipientReadOnly:
         for control in CHANGE_CONTROLS:
             assert control not in content, control
 
-    def test_page_and_fragment(self, client, bob, shared):
+    def test_page_and_fragment(self, client, db_session, bob, shared):
         """Test the page and sidebar-click fragment show the todos read-only."""
+        done = db_session.query(Todo).filter(Todo.title == "Call mum").one()
+        open_todo = db_session.query(Todo).filter(Todo.title == "Buy milk").one()
         sign_in(client, bob)
 
         for response in (client.get(f"/app/lists/{shared.id}"), client.get(f"/api/lists/{shared.id}")):
@@ -406,6 +411,13 @@ class TestRecipientReadOnly:
             assert b"completed" in response.content
             assert b"disabled" in response.content
             self._assert_read_only(response.content)
+            checkboxes = {
+                todo.id: response.content.split(f'id="todo-{todo.id}"'.encode())[1].split(b"</sl-checkbox>")[0]
+                for todo in (done, open_todo)
+            }
+            assert b"checked" in checkboxes[done.id] and b"disabled" in checkboxes[done.id]
+            assert b"disabled" in checkboxes[open_todo.id]
+            assert b"checked" not in checkboxes[open_todo.id]
 
     def test_todo(self, client, db_session, bob, shared):
         """Test a recipient gets a single todo read-only."""
@@ -811,21 +823,26 @@ class TestRevoke:
 class TestLeave:
     """Test a recipient leaving a shared list."""
 
-    def test_recipient_leaves(self, client, db_session, owner, bob, groceries):
-        """Test leaving ends the share, redirects to /app and leaves the owner's dialog."""
+    def test_recipient_leaves(self, client, db_session, owner, bob, carol, groceries):
+        """Test leaving ends only the leaver's share, redirects to /app and leaves the owner's dialog."""
         share = make_share(db_session, groceries, bob)
+        carol_share = make_share(db_session, groceries, carol)
         sign_in(client, bob)
 
         response = leave(client, groceries)
 
         assert response.status_code == 200
         assert response.headers["HX-Redirect"] == "/app"
-        assert ended_times(db_session)[share.id] is not None
-        assert share_count(db_session) == 1
+        ended = ended_times(db_session)
+        assert ended[share.id] is not None
+        assert ended[carol_share.id] is None
+        assert share_count(db_session) == 2
         assert b"Groceries" not in shared_with_me_names(client)
 
         sign_in(client, owner)
-        assert b"bob@example.com" not in recipients(client, groceries).content
+        dialog = recipients(client, groceries).content
+        assert b"bob@example.com" not in dialog
+        assert b"carol@example.com" in dialog
 
     def test_nothing_to_leave(self, client, db_session, owner, groceries):
         """Test the owner gets 403, and a stranger and an ended share get 404."""
@@ -869,6 +886,7 @@ class TestRevokeLeaveControls:
         assert b"htmx.ajax('GET'" in script.content
         assert f'hx-delete="/api/lists/{groceries.id}/shares/{share.id}"'.encode() in dialog.content
         assert dialog.content.count(b"revoke-share-btn") == 1
+        assert dialog.content.count(b'hx-params="none"') == dialog.content.count(b"revoke-share-btn")
 
     def test_recipient_gets_leave_and_no_revoke(self, client, db_session, bob, groceries):
         """Test the recipient's page and fragment hold Leave and no Revoke control."""
@@ -1064,3 +1082,23 @@ class TestFirstOpen:
 
         assert first_opened(db_session, new) is not None
         assert first_opened(db_session, old) == old_time
+
+    def test_reshare_unopened_records_on_new_share_only(self, client, db_session, owner, bob, groceries):
+        """Test an open after re-sharing an unopened share leaves the ended share's first open empty."""
+        old = make_share(db_session, groceries, bob)
+        sign_in(client, owner)
+        assert revoke(client, groceries, old).status_code == 200
+        reshare = client.post(f"/api/lists/{groceries.id}/shares", data={"email": "bob@example.com"})
+        assert reshare.status_code == 200
+        db_session.expire_all()
+        new = (
+            db_session.query(ListShare)
+            .filter(ListShare.recipient_id == bob.id, ListShare.ended_at.is_(None))
+            .one()
+        )
+
+        sign_in(client, bob)
+        assert client.get(f"/api/lists/{groceries.id}").status_code == 200
+
+        assert first_opened(db_session, new) is not None
+        assert first_opened(db_session, old) is None
