@@ -80,19 +80,19 @@ async def create_todo(
     """Create a new todo (quick add with title only)."""
     # Verify list access before validating input
     access = get_list_access(db, list_id, user_id)
-    if access and access.role != "owner":
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "Not authorized"},
-            status_code=403,
-        )
     if not access:
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
             context={"error": "List not found"},
             status_code=404,
+        )
+    if access.role != "owner":
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/error.html",
+            context={"error": "Not authorized"},
+            status_code=403,
         )
     list_obj = access.list
 

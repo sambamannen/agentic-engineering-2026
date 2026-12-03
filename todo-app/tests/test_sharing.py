@@ -518,7 +518,12 @@ def list_state(db_session, todo_list: TodoList) -> tuple | None:
 def todos_state(db_session, todo_list: TodoList) -> list[tuple]:
     """Snapshot every todo in a list: title, completion and position."""
     db_session.expire_all()
-    todos = db_session.query(Todo).filter(Todo.list_id == todo_list.id).order_by(Todo.title).all()
+    todos = (
+        db_session.query(Todo)
+        .filter(Todo.list_id == todo_list.id)
+        .order_by(Todo.title)
+        .all()
+    )
     return [(t.title, t.is_completed, t.position) for t in todos]
 
 
@@ -528,7 +533,11 @@ class TestRecipientLockout:
     @pytest.fixture
     def shared(self, db_session, owner, bob):
         groceries = TodoList(
-            user_id=owner.id, name="Groceries", description="Weekly", color="#3b82f6", position=0
+            user_id=owner.id,
+            name="Groceries",
+            description="Weekly",
+            color="#3b82f6",
+            position=0,
         )
         db_session.add(groceries)
         db_session.commit()
@@ -617,7 +626,7 @@ class TestNoAccessResponses:
 
     @pytest.mark.parametrize("stranger", ["carol", "dave"], indirect=True)
     def test_changing_routes(self, client, db_session, groceries, stranger):
-        """Test a stranger and an ended share get a nonexistent list's response and change nothing."""
+        """Test a stranger or ended share gets a missing list's response, changing nothing."""
         milk = make_todo(db_session, groceries, "Milk", position=0)
         make_todo(db_session, groceries, "Bread", position=1)
         list_before = list_state(db_session, groceries)
