@@ -161,5 +161,9 @@
       ],
       "sequencing": "Last: it touches the same read routes as S01 and S03, and is the least load-bearing for the flow."
     }
-  ]
+  ],
+  "shipped": {
+    "at": "2026-12-03T09:56Z",
+    "pr": null
+  }
 }
