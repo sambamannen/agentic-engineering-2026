@@ -139,9 +139,17 @@
       "dependsOn": [
         "S03"
       ],
-      "status": "pending",
+      "status": "done",
       "fis": "s04-record-first-open.md",
-      "completedTaskIds": [],
+      "completedTaskIds": [
+        "TI01",
+        "TI02",
+        "TI03"
+      ],
+      "verified": {
+        "at": "2026-12-03T09:24Z",
+        "summary": "uv run pytest -q -> exit=0, 118 passed in 4.42s"
+      },
       "scope": "The first time a recipient opens a shared list, by its full page or by clicking its \"Shared with me\" entry, the time is recorded on that share and never overwritten; search, other fragments and the owner's own opens record nothing. Makes the success metric countable.",
       "sourceRefs": [
         "docs/specs/let-people-share-their-lists/prd.md#fr5-record-first-open",

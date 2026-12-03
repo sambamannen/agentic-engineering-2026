@@ -5,7 +5,7 @@ from typing import NamedTuple, Optional
 from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
-from app.database import ListShare, Todo, TodoList, User
+from app.database import ListShare, Todo, TodoList, User, utc_now
 
 
 class ListAccess(NamedTuple):
@@ -34,6 +34,17 @@ def get_list_access(db: Session, list_id: str, user_id: str) -> Optional[ListAcc
     if not share:
         return None
     return ListAccess(list_obj, "recipient", share)
+
+
+def record_first_open(db: Session, share: ListShare) -> None:
+    """Record now as a share's first open, unless an open is already recorded."""
+    # One conditional update, so a repeated or concurrent open never moves the time;
+    # commit only when it set one, since a commit expires everything the route loaded
+    updated = db.query(ListShare).filter(
+        ListShare.id == share.id, ListShare.first_opened_at.is_(None)
+    ).update({ListShare.first_opened_at: utc_now()}, synchronize_session=False)
+    if updated:
+        db.commit()
 
 
 def get_shared_with_me(db: Session, user_id: str) -> list:

@@ -111,3 +111,18 @@
   - Depends on TI02.
   - **Verify**: `cmd: uv run pytest -q` – all tests pass, story S01's `TestRecipientReadOnly` and `TestSharedWithMe::test_section_costs_one_query` included
   - **SATISFIES**: SC01
+
+
+## Implementation Observations
+
+- ASSUMPTION: the recording function is named `record_first_open(db, share)` and takes the active share `get_list_access` returned – a different name changes only the call sites.
+- Test harness: `conftest.py`'s `client` shares the test's `db_session`, so an uncommitted write stayed visible and a mutation dropping `record_first_open`'s `db.commit()` passed every test. The `first_opened` test helper now rolls the session back before reading, so the tests see only what the request committed (the Constraints & Gotchas trap); with it, the no-commit mutation fails 5 tests.
+- Mutation checks (each reverted): dropping the `first_opened_at IS NULL` guard, the commit, the page call, or the fragment call, or recording inside `get_list_access`, each turns `TestFirstOpen` red.
+- No visible change (FIS: "Any change to the visible page or fragment" is out of scope), so no visual-validation pass ran.
+- Tests were written directly in `tests/test_sharing.py` with the file's existing helpers, before the code: 5 recording tests red, the 3 "records nothing" guards green as expected before the change.
+
+#### Chain Attestation
+
+- [OC01] A share carries its recipient's first open, which never moves: S01, S02, S03 and S07 are carried by TI01 (`record_first_open`, one conditional `UPDATE ... WHERE first_opened_at IS NULL` plus commit, SC02) and TI02 (called by `app_list_page` and `get_list` for role `"recipient"` only), proved by `TestFirstOpen` (`test_first_open_by_page`, `test_first_open_by_shared_with_me_click`, `test_later_opens_keep_first_time`, `test_reshare_records_on_new_share`, `test_record_first_open_sets_once`).
+- [OC02] Nothing else records: S04–S06 are carried by TI02 limiting the call to those two routes and by TI01 leaving `get_list_access` read-only (SC01), proved by `test_app_search_and_todo_record_nothing`, `test_owner_opens_record_nothing`, `test_only_active_share_of_its_recipient_records` and the access-helper assertion in `test_record_first_open_sets_once`; TI03's full suite (118 passed) keeps S01's read-only and one-query tests green.
+- Reviewed: fresh reviewer, `andthen:review --quick --fix` (code and gap lenses) against this FIS – 2 findings, OC01/OC02 claims held, no gap across S01–S07, SC01, SC02. Fixed: `record_first_open` committed on every recipient open, expiring everything the route had loaded (a repeat page open went from 11 to 19 queries for a recipient with 5 lists); it now commits only when the update set a time (repeat page open: 12). Open (Note, Routing: Note): a failed commit of the first-open write (for example a locked SQLite file) turns the recipient's read into the global 500 – the FIS chose "the function commits itself", and whether to swallow a lost metric write is a product call. Suite after the fix: 118 passed; the no-commit mutation still fails 5 tests.

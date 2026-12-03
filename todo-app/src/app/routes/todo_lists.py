@@ -9,7 +9,7 @@ from pydantic import EmailStr
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.access import get_list_access
+from app.core.access import get_list_access, record_first_open
 from app.core.deps import get_current_user_id
 from app.database import ListShare, Todo, TodoList, User, get_db, utc_now
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
@@ -121,6 +121,8 @@ async def get_list(
     access = get_list_access(db, list_id, user_id)
     if not access:
         return _error(request, "List not found", 404)
+    if access.role == "recipient":
+        record_first_open(db, access.share)
 
     todos = (
         db.query(Todo)

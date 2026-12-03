@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import pytest
 from sqlalchemy import event
 
-from app.core.access import get_list_access
+from app.core.access import get_list_access, record_first_open
 from app.core.deps import create_session
 from app.database import ListShare, Todo, TodoList, User
 
@@ -920,3 +920,147 @@ class TestReshare:
         for user in (bob, carol):
             sign_in(client, user)
             assert b"Groceries" in shared_with_me_names(client)
+
+
+# Record first open
+
+
+def naive_utc_now() -> datetime:
+    """Return now in UTC without a timezone, as SQLite hands back stored times."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def first_opened(db_session, share: ListShare):
+    """Read a share's committed first-open time, dropping anything left uncommitted."""
+    db_session.rollback()
+    db_session.refresh(share)
+    return share.first_opened_at
+
+
+class TestFirstOpen:
+    """Test a share records the first time its recipient opens the list."""
+
+    def test_record_first_open_sets_once(self, db_session, groceries, bob):
+        """Test recording sets an empty first open once, and the access helper never writes."""
+        share = make_share(db_session, groceries, bob)
+        get_list_access(db_session, groceries.id, bob.id)
+        assert first_opened(db_session, share) is None
+
+        record_first_open(db_session, share)
+        recorded = first_opened(db_session, share)
+        assert recorded is not None
+
+        record_first_open(db_session, share)
+        assert first_opened(db_session, share) == recorded
+
+    def test_first_open_by_page(self, client, db_session, bob, groceries):
+        """Test a recipient's first page load records a time within the request."""
+        share = make_share(db_session, groceries, bob)
+        sign_in(client, bob)
+
+        start = naive_utc_now()
+        response = client.get(f"/app/lists/{groceries.id}")
+        end = naive_utc_now()
+
+        assert response.status_code == 200
+        assert b"Groceries" in response.content
+        assert b"share-list-header-btn" not in response.content
+        assert start <= first_opened(db_session, share) <= end
+
+    def test_first_open_by_shared_with_me_click(self, client, db_session, bob, groceries):
+        """Test a recipient's first fragment request records a time."""
+        share = make_share(db_session, groceries, bob)
+        sign_in(client, bob)
+
+        start = naive_utc_now()
+        response = client.get(f"/api/lists/{groceries.id}")
+        end = naive_utc_now()
+
+        assert response.status_code == 200
+        assert b'id="list-content"' in response.content
+        assert start <= first_opened(db_session, share) <= end
+
+    def test_later_opens_keep_first_time(self, client, db_session, bob, groceries):
+        """Test page and fragment opens leave an earlier first-open time unchanged."""
+        share = make_share(db_session, groceries, bob)
+        share.first_opened_at = datetime(2026, 1, 1, 9, 0)
+        db_session.commit()
+        sign_in(client, bob)
+
+        page = client.get(f"/app/lists/{groceries.id}")
+        fragment = client.get(f"/api/lists/{groceries.id}")
+
+        assert page.status_code == fragment.status_code == 200
+        assert first_opened(db_session, share) == datetime(2026, 1, 1, 9, 0)
+
+    def test_app_search_and_todo_record_nothing(self, client, db_session, bob, groceries):
+        """Test /app, search and a todo request leave the first open empty."""
+        milk = make_todo(db_session, groceries, "Buy milk")
+        share = make_share(db_session, groceries, bob)
+        sign_in(client, bob)
+
+        app_page = client.get("/app")
+        search = client.get("/api/todos/search", params={"list_id": groceries.id, "q": "milk"})
+        todo = client.get(f"/api/todos/{milk.id}")
+
+        assert app_page.status_code == search.status_code == todo.status_code == 200
+        assert b"Groceries" in app_page.content
+        assert b"Buy milk" in search.content and b"Buy milk" in todo.content
+        assert first_opened(db_session, share) is None
+
+    def test_owner_opens_record_nothing(self, client, db_session, owner, bob, groceries):
+        """Test the owner's page and fragment leave the recipient's first open empty."""
+        share = make_share(db_session, groceries, bob)
+        sign_in(client, owner)
+
+        page = client.get(f"/app/lists/{groceries.id}")
+        fragment = client.get(f"/api/lists/{groceries.id}")
+
+        assert page.status_code == fragment.status_code == 200
+        assert first_opened(db_session, share) is None
+
+    def test_only_active_share_of_its_recipient_records(self, client, db_session, bob, carol, groceries):
+        """Test Bob's open records on his share only, and Dave's ended share records nothing."""
+        dave = make_user(db_session, "dave@example.com")
+        bob_share = make_share(db_session, groceries, bob)
+        carol_share = make_share(db_session, groceries, carol)
+        dave_share = make_share(db_session, groceries, dave, ended=True)
+
+        sign_in(client, bob)
+        assert client.get(f"/app/lists/{groceries.id}").status_code == 200
+
+        sign_in(client, dave)
+        page = client.get(f"/app/lists/{groceries.id}", follow_redirects=False)
+        fragment = client.get(f"/api/lists/{groceries.id}")
+        assert page.status_code == 302 and page.headers["location"] == "/app"
+        assert fragment.status_code == 404 and b"List not found" in fragment.content
+
+        assert first_opened(db_session, bob_share) is not None
+        assert first_opened(db_session, carol_share) is None
+        assert first_opened(db_session, dave_share) is None
+
+    def test_reshare_records_on_new_share(self, client, db_session, owner, bob, groceries):
+        """Test an open after re-sharing records on the new share, not the ended one."""
+        old = make_share(db_session, groceries, bob)
+        sign_in(client, bob)
+        assert client.get(f"/app/lists/{groceries.id}").status_code == 200
+        old_time = first_opened(db_session, old)
+        assert old_time is not None
+
+        sign_in(client, owner)
+        assert client.delete(f"/api/lists/{groceries.id}/shares/{old.id}").status_code == 200
+        reshare = client.post(f"/api/lists/{groceries.id}/shares", data={"email": "bob@example.com"})
+        assert reshare.status_code == 200
+        db_session.expire_all()
+        new = (
+            db_session.query(ListShare)
+            .filter(ListShare.recipient_id == bob.id, ListShare.ended_at.is_(None))
+            .one()
+        )
+        assert new.first_opened_at is None
+
+        sign_in(client, bob)
+        assert client.get(f"/api/lists/{groceries.id}").status_code == 200
+
+        assert first_opened(db_session, new) is not None
+        assert first_opened(db_session, old) == old_time
