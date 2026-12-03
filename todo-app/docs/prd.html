@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share a List – PRD</title>
+<style>
+:root{
+  --bg:#f7f7f5; --card:#ffffff; --ink:#1d2127; --muted:#5d6570; --line:#d5d9de;
+  --accent:#2f6fdb; --accent-soft:#e6eefc; --ok:#1f8a5b; --ok-soft:#e3f4ec;
+  --warn:#b45309; --warn-soft:#fdf0e0; --bad:#b42318; --bad-soft:#fde7e5;
+  --new:#7c3aed; --new-soft:#f1eafe;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#15181c; --card:#1e2228; --ink:#e7eaee; --muted:#9aa3ad; --line:#3a414a;
+    --accent:#7aa7f5; --accent-soft:#22324d; --ok:#5cc79a; --ok-soft:#1c3529;
+    --warn:#f0a85a; --warn-soft:#3a2b19; --bad:#f2837a; --bad-soft:#3d2321;
+    --new:#b597f7; --new-soft:#2e2445;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:28px 16px 60px}
+header .path{overflow-wrap:anywhere;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+h1{font-size:26px;margin:6px 0 4px}
+h2{font-size:18px;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.stat{border:1px solid var(--line);border-radius:8px;padding:12px}
+.stat b{display:block;font-size:22px}
+.stat span{color:var(--muted);font-size:13px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--ink);font-family:inherit}
+svg .muted{fill:var(--muted)}
+svg .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+svg .acc{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+svg .ok{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.5}
+svg .bad{fill:var(--bad-soft);stroke:var(--bad);stroke-width:1.5}
+svg .warn{fill:var(--warn-soft);stroke:var(--warn);stroke-width:1.5}
+svg .new{fill:var(--new-soft);stroke:var(--new);stroke-width:1.5}
+svg .edge{stroke:var(--muted);stroke-width:1.5;fill:none}
+svg .edge.dash{stroke-dasharray:5 4}
+svg .lbl{font-size:12px;fill:var(--muted)}
+svg .head{fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px;border:1.5px solid}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--new-soft);color:var(--new);border:1px solid var(--new);margin-left:6px;vertical-align:2px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:13px}
+td.y{color:var(--ok);font-weight:600} td.n{color:var(--bad);font-weight:600}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{font:inherit;font-size:13px;padding:5px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.fr{display:none}.fr.on{display:block}
+.fr ul{margin:6px 0 0;padding-left:20px}
+.fr li{margin:4px 0}
+.prio{font-size:12px;color:var(--muted)}
+ul.plain{margin:0;padding-left:20px} ul.plain li{margin:4px 0}
+code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--accent-soft);padding:0 4px;border-radius:4px}
+.scroll{overflow-x:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:720px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="path">docs/specs/let-people-share-their-lists/prd.md · working copy as of 2026-12-02 (uncommitted, amended today)</div>
+  <h1>Share a list (view-only)</h1>
+  <p class="sub">An owner gives another existing user read-only access to a list. The recipient finds it under “Shared with me” and always sees the list as it currently stands.</p>
+</header>
+
+<section class="card">
+  <h2>At a glance</h2>
+  <div class="grid">
+    <div class="stat"><b>0% → ≥ 70%</b><span>of shares opened by their recipient at least once (recorded by FR5, ended shares included)</span></div>
+    <div class="stat"><b>5 capabilities</b><span>FR1–FR3 Must / P0 · FR4–FR5 Should / P1</span></div>
+    <div class="stat"><b>≤ 3 steps</b><span>to share: Share, enter email, submit</span></div>
+    <div class="stat"><b>+1 query</b><span>at most, per page load, for “Shared with me”, todo counts included</span></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Who does what</h2>
+  <div class="scroll"><svg style="min-width:640px" viewBox="0 0 960 300" role="img" aria-label="Owner and recipient connected through a share record, with capabilities FR1 to FR5">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker></defs>
+    <!-- owner -->
+    <rect class="acc" x="20" y="100" width="170" height="90" rx="10"/>
+    <text x="105" y="138" text-anchor="middle" font-weight="700" font-size="16">Owner</text>
+    <text x="105" y="160" text-anchor="middle" class="lbl">created the list</text>
+    <!-- share -->
+    <rect class="box" x="395" y="95" width="180" height="100" rx="10"/>
+    <text x="485" y="125" text-anchor="middle" font-weight="700" font-size="16">Share</text>
+    <text x="485" y="146" text-anchor="middle" class="lbl">list → recipient, view-only</text>
+    <text x="485" y="164" text-anchor="middle" class="lbl">created · first opened · ended</text>
+    <!-- recipient -->
+    <rect class="ok" x="770" y="100" width="170" height="90" rx="10"/>
+    <text x="855" y="138" text-anchor="middle" font-weight="700" font-size="16">Recipient</text>
+    <text x="855" y="160" text-anchor="middle" class="lbl">existing user</text>
+    <!-- owner -> share -->
+    <path class="edge" d="M190,130 L393,130" marker-end="url(#ar)"/>
+    <text x="292" y="120" text-anchor="middle" font-size="13">FR1 Share by email</text>
+    <path class="edge" d="M190,165 L393,165" marker-end="url(#ar)"/>
+    <text x="292" y="185" text-anchor="middle" font-size="13">FR2 See &amp; revoke</text>
+    <!-- recipient -> share -->
+    <path class="edge" d="M768,130 L577,130" marker-end="url(#ar)"/>
+    <text x="672" y="120" text-anchor="middle" font-size="13">FR4 Leave</text>
+    <path class="edge" d="M768,165 L577,165" marker-end="url(#ar)"/>
+    <text x="672" y="185" text-anchor="middle" font-size="13">FR5 First open recorded</text>
+    <!-- FR3 -->
+    <rect class="box" x="640" y="230" width="310" height="56" rx="8"/>
+    <text x="795" y="254" text-anchor="middle" font-size="13" font-weight="600">FR3 “Shared with me” sidebar</text>
+    <text x="795" y="273" text-anchor="middle" class="lbl">name · owner email · incomplete count · read-only</text>
+    <path class="edge" d="M855,190 L855,228" marker-end="url(#ar)"/>
+    <!-- list -->
+    <rect class="box" x="395" y="20" width="180" height="46" rx="8"/>
+    <text x="485" y="48" text-anchor="middle" font-size="14" font-weight="600">Todo list</text>
+    <path class="edge dash" d="M485,93 L485,68" marker-end="url(#ar)"/>
+    <text x="495" y="84" class="lbl">grants view of</text>
+  </svg></div>
+</section>
+
+<section class="card">
+  <h2>Life of a share</h2>
+  <div class="scroll"><svg style="min-width:640px" viewBox="0 0 960 250" role="img" aria-label="Share lifecycle: active and unopened, opened, ended by revoke or leave, removed when list or user is deleted">
+    <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker></defs>
+    <circle cx="30" cy="80" r="9" fill="var(--ink)"/>
+    <path class="edge" d="M40,80 L108,80" marker-end="url(#ar2)"/>
+    <text x="74" y="70" text-anchor="middle" class="lbl">FR1</text>
+    <rect class="acc" x="110" y="45" width="190" height="70" rx="10"/>
+    <text x="205" y="75" text-anchor="middle" font-weight="700">Active, not opened</text>
+    <text x="205" y="96" text-anchor="middle" class="lbl">first opened: empty</text>
+    <path class="edge" d="M300,80 L408,80" marker-end="url(#ar2)"/>
+    <text x="354" y="70" text-anchor="middle" class="lbl">first open</text><text x="354" y="100" text-anchor="middle" class="lbl">(FR5)</text>
+    <rect class="ok" x="410" y="45" width="190" height="70" rx="10"/>
+    <text x="505" y="75" text-anchor="middle" font-weight="700">Active, opened</text>
+    <text x="505" y="96" text-anchor="middle" class="lbl">time kept on reopen</text>
+    <rect class="warn" x="740" y="45" width="190" height="70" rx="10"/>
+    <text x="835" y="75" text-anchor="middle" font-weight="700">Ended</text>
+    <text x="835" y="96" text-anchor="middle" class="lbl">kept for the metric</text>
+    <path class="edge" d="M600,80 L738,80" marker-end="url(#ar2)"/>
+    <text x="669" y="62" text-anchor="middle" class="lbl">revoke (FR2)</text><text x="669" y="100" text-anchor="middle" class="lbl">leave (FR4)</text>
+    <path class="edge" d="M205,115 C205,160 835,160 835,117" marker-end="url(#ar2)"/>
+    <text x="520" y="170" text-anchor="middle" class="lbl">revoke / leave before opening</text>
+    <rect class="bad" x="290" y="195" width="380" height="40" rx="8"/>
+    <text x="480" y="220" text-anchor="middle" font-size="13">List or either user deleted → share removed (cascade)</text>
+  </svg></div>
+  <p class="prio">Re-sharing after a share ended creates a new share with an empty first-open time. At most one active share per list and recipient.</p>
+</section>
+
+<section class="card">
+  <h2>How the typed email finds a user <span class="chip">amended today</span></h2>
+  <div class="scroll">
+  <svg viewBox="0 0 960 430" role="img" aria-label="Email resolution flow for the Share dialog" style="min-width:720px">
+    <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker></defs>
+    <!-- main spine x=200 -->
+    <rect class="box" x="100" y="10" width="200" height="44" rx="8"/>
+    <text x="200" y="37" text-anchor="middle" font-size="13">Owner submits an email</text>
+    <path class="edge" d="M200,54 L200,74" marker-end="url(#ar3)"/>
+    <rect class="new" x="100" y="76" width="200" height="44" rx="8"/>
+    <text x="200" y="103" text-anchor="middle" font-size="13">Trim surrounding spaces</text>
+    <path class="edge" d="M200,120 L200,140" marker-end="url(#ar3)"/>
+    <rect class="box" x="100" y="142" width="200" height="44" rx="8"/>
+    <text x="200" y="169" text-anchor="middle" font-size="13">Empty or invalid format?</text>
+    <path class="edge" d="M300,164 L478,164" marker-end="url(#ar3)"/>
+    <text x="390" y="156" text-anchor="middle" class="lbl">yes</text>
+    <rect class="bad" x="480" y="144" width="200" height="40" rx="8"/>
+    <text x="580" y="169" text-anchor="middle" font-size="13">Validation message</text>
+    <path class="edge" d="M200,186 L200,206" marker-end="url(#ar3)"/>
+    <text x="210" y="200" class="lbl">no</text>
+    <rect class="new" x="60" y="208" width="280" height="44" rx="8"/>
+    <text x="200" y="235" text-anchor="middle" font-size="13">Match ignoring case (A–Z only)</text>
+    <!-- branches -->
+    <path class="edge" d="M340,230 L478,230" marker-end="url(#ar3)"/>
+    <text x="410" y="222" text-anchor="middle" class="lbl">0 matches</text>
+    <rect class="bad" x="480" y="210" width="200" height="40" rx="8"/>
+    <text x="580" y="235" text-anchor="middle" font-size="13">“No user with that email”</text>
+    <path class="edge" d="M200,252 L200,292" marker-end="url(#ar3)"/>
+    <text x="210" y="276" class="lbl">1 match</text>
+    <path class="edge" d="M340,245 C420,260 440,290 478,300" marker-end="url(#ar3)"/>
+    <text x="455" y="262" class="lbl">2+ (case-only duplicates)</text>
+    <rect class="new" x="480" y="282" width="200" height="44" rx="8"/>
+    <text x="580" y="309" text-anchor="middle" font-size="13">Exact stored spelling?</text>
+    <path class="edge" d="M680,304 L748,304 L748,252" marker-end="url(#ar3)"/>
+    <text x="756" y="285" class="lbl">no</text>
+    <rect class="bad" x="700" y="210" width="240" height="40" rx="8"/>
+    <text x="820" y="235" text-anchor="middle" font-size="13">“No user with that email”</text>
+    <path class="edge" d="M480,316 C380,316 330,316 302,316" marker-end="url(#ar3)"/>
+    <text x="390" y="336" text-anchor="middle" class="lbl">yes → that user</text>
+    <rect class="acc" x="100" y="294" width="200" height="44" rx="8"/>
+    <text x="200" y="321" text-anchor="middle" font-size="13" font-weight="600">Resolved user</text>
+    <path class="edge" d="M200,338 L200,362" marker-end="url(#ar3)"/>
+    <rect class="box" x="20" y="364" width="360" height="56" rx="8"/>
+    <text x="200" y="386" text-anchor="middle" font-size="13">The owner? → “can't share with yourself”</text>
+    <text x="200" y="406" text-anchor="middle" font-size="13">Already has access? → “already shared”</text>
+    <path class="edge" d="M380,392 L478,392" marker-end="url(#ar3)"/>
+    <text x="430" y="384" text-anchor="middle" class="lbl">neither</text>
+    <rect class="ok" x="480" y="370" width="200" height="44" rx="8"/>
+    <text x="580" y="397" text-anchor="middle" font-size="13" font-weight="600">View-only share created</text>
+  </svg>
+  </div>
+  <div class="legend"><span><i style="background:var(--new-soft);border-color:var(--new)"></i>new matching rule</span><span><i style="background:var(--bad-soft);border-color:var(--bad)"></i>nothing shared</span><span><i style="background:var(--ok-soft);border-color:var(--ok)"></i>share created</span></div>
+  <p class="prio">Login and sign-up are unchanged: they still match the email exactly as stored.</p>
+</section>
+
+<section class="card">
+  <h2>Capabilities</h2>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-t="fr1">FR1 Share</button>
+    <button role="tab" aria-selected="false" data-t="fr2">FR2 Recipients</button>
+    <button role="tab" aria-selected="false" data-t="fr3">FR3 Shared with me</button>
+    <button role="tab" aria-selected="false" data-t="fr4">FR4 Leave</button>
+    <button role="tab" aria-selected="false" data-t="fr5">FR5 First open</button>
+  </div>
+  <div class="fr on" id="fr1"><span class="prio">Must / P0</span>
+    <ul>
+      <li>The Share action, shown on lists you own, opens the Share dialog.</li>
+      <li>The email is trimmed and matched ignoring case; among case-only duplicates the exact spelling wins, otherwise no user is found. <span class="chip">new</span></li>
+      <li>Unknown email → “No user with that email”. Your own email → can't share with yourself. Already shared → says so. Empty or invalid → validation message.</li>
+      <li>A share request from anyone but the owner is refused.</li>
+    </ul></div>
+  <div class="fr" id="fr2"><span class="prio">Must / P0</span>
+    <ul>
+      <li>The dialog lists each current recipient by email, or says the list isn't shared with anyone.</li>
+      <li>Revoking ends the share (kept and marked ended), removes access and removes the recipient from the dialog.</li>
+      <li>A revoke from anyone but the owner is refused.</li>
+    </ul></div>
+  <div class="fr" id="fr3"><span class="prio">Must / P0</span>
+    <ul>
+      <li>A separate “Shared with me” section shows each list's name, its owner's email and its number of incomplete todos, as of the page load. <span class="chip">new</span></li>
+      <li>The section is hidden when nothing is shared with you.</li>
+      <li>The list is shown read-only: no add, edit, delete, toggle, reorder, list edit, delete or Share. Search still works.</li>
+      <li>Change requests get 403. No access gets each route's existing not-found response.</li>
+    </ul></div>
+  <div class="fr" id="fr4"><span class="prio">Should / P1</span>
+    <ul>
+      <li>Leave (after confirming) ends the share, removes the list from the sidebar and returns you to your own lists.</li>
+      <li>The owner's dialog no longer shows you. With no access, Leave responds as for a list that doesn't exist. The owner can't leave their own list.</li>
+    </ul></div>
+  <div class="fr" id="fr5"><span class="prio">Should / P1</span>
+    <ul>
+      <li>A first open is either the full page load or clicking the “Shared with me” entry. <span class="chip">new</span> Search and other fragments don't count.</li>
+      <li>Reopening keeps the first time. The owner opening their own list records nothing.</li>
+    </ul></div>
+</section>
+
+<section class="card">
+  <h2>What each user can do with a list</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Action</th><th>Owner</th><th>Recipient</th><th>No access</th></tr></thead>
+    <tbody>
+      <tr><td>See the list and its todos, search</td><td class="y">yes</td><td class="y">yes, as of page load</td><td class="n">not-found response</td></tr>
+      <tr><td>Add, edit, delete, toggle, reorder todos; edit or delete the list</td><td class="y">yes</td><td class="n">403</td><td class="n">not-found response</td></tr>
+      <tr><td>Share, see and revoke recipients</td><td class="y">yes</td><td class="n">refused</td><td class="n">refused</td></tr>
+      <tr><td>Leave</td><td class="n">refused</td><td class="y">yes</td><td class="n">not-found response</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="two">
+  <div class="card">
+    <h2>In scope</h2>
+    <ul class="plain">
+      <li>Share by email with existing users, view-only</li>
+      <li>Recipient list with revoke</li>
+      <li>“Shared with me” sidebar section</li>
+      <li>Leave a share</li>
+      <li>Recording first opens</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>Out of scope</h2>
+    <ul class="plain">
+      <li>Recipients editing or ticking off todos; roles (deferred)</li>
+      <li>Invites for emails without an account (deferred)</li>
+      <li>Notifications of any kind; live updates</li>
+      <li>Public or link-based sharing</li>
+      <li>Team or project management (still a Non-Goal)</li>
+    </ul>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Still open</h2>
+  <ul class="plain">
+    <li><b>For planning:</b> can “Shared with me” load the lists, owner emails and incomplete-todo counts in one query? The planned story proves it with a test and updates ADR-003's note on that query.</li>
+    <li><b>Settled:</b> how access is modelled and enforced (ADR-003).</li>
+  </ul>
+  <p class="prio">Assumption: case-insensitive matching folds A–Z only. Constraints: prototype with one local process and no new services; a schema change recreates <code>todo.db</code> (ADR-002).</p>
+</section>
+</main>
+<script>
+document.querySelectorAll('.tabs button').forEach(function(b){
+  b.addEventListener('click',function(){
+    document.querySelectorAll('.tabs button').forEach(function(x){x.setAttribute('aria-selected','false')});
+    document.querySelectorAll('.fr').forEach(function(x){x.classList.remove('on')});
+    b.setAttribute('aria-selected','true');
+    document.getElementById(b.dataset.t).classList.add('on');
+  });
+});
+</script>
+</body>
+</html>

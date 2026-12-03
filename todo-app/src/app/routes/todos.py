@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.access import get_list_access
 from app.core.deps import get_current_user_id
 from app.database import Todo, TodoList, get_db
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
@@ -23,11 +24,10 @@ templates.env.globals["format_date"] = format_date
 templates.env.globals["format_date_input"] = format_date_input
 
 
-def _verify_list_access(db: Session, list_id: str, user_id: str) -> TodoList | None:
-    """Verify user owns the list and return it."""
-    return db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
+def _owned_list(db: Session, list_id: str, user_id: str) -> TodoList | None:
+    """Return the list when the caller owns it; a recipient or stranger gets None."""
+    access = get_list_access(db, list_id, user_id)
+    return access.list if access and access.role == "owner" else None
 
 
 def _get_list_todo_count(db: Session, list_id: str) -> int:
@@ -45,10 +45,9 @@ async def search_todos(
     q: str = "",
     db: Session = Depends(get_db),
 ):
-    """Search todos by title in a specific list."""
-    # Verify list access
-    list_obj = _verify_list_access(db, list_id, user_id)
-    if not list_obj:
+    """Search todos by title in a specific list, for its owner or a recipient."""
+    access = get_list_access(db, list_id, user_id)
+    if not access:
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
@@ -66,7 +65,7 @@ async def search_todos(
     return templates.TemplateResponse(
         request=request,
         name="partials/todos_list.html",
-        context={"todos": todos, "list": list_obj, "search_query": q},
+        context={"todos": todos, "list": access.list, "search_query": q, "role": access.role},
     )
 
 
@@ -79,15 +78,23 @@ async def create_todo(
     db: Session = Depends(get_db),
 ):
     """Create a new todo (quick add with title only)."""
-    # Verify list access
-    list_obj = _verify_list_access(db, list_id, user_id)
-    if not list_obj:
+    # Verify list access before validating input
+    access = get_list_access(db, list_id, user_id)
+    if not access:
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
             context={"error": "List not found"},
             status_code=404,
         )
+    if access.role != "owner":
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/error.html",
+            context={"error": "Not authorized"},
+            status_code=403,
+        )
+    list_obj = access.list
 
     # Validate title
     if not title.strip():
@@ -129,7 +136,7 @@ async def create_todo(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_item_with_oob.html",
-        context={"todo": todo, "list": list_obj, "count": count},
+        context={"todo": todo, "list": list_obj, "count": count, "role": "owner"},
     )
 
 
@@ -140,7 +147,7 @@ async def get_todo(
     user_id: Annotated[str, Depends(get_current_user_id)],
     db: Session = Depends(get_db),
 ):
-    """Get a single todo item."""
+    """Get a single todo item, for its list's owner or a recipient."""
     todo = db.query(Todo).filter(Todo.id == todo_id).first()
     if not todo:
         return templates.TemplateResponse(
@@ -150,9 +157,8 @@ async def get_todo(
             status_code=404,
         )
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
-    if not list_obj:
+    access = get_list_access(db, todo.list_id, user_id)
+    if not access:
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
@@ -163,7 +169,7 @@ async def get_todo(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_item.html",
-        context={"todo": todo},
+        context={"todo": todo, "role": access.role},
     )
 
 
@@ -188,8 +194,8 @@ async def update_todo(
             status_code=404,
         )
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
+    # Only the owner may change a todo
+    list_obj = _owned_list(db, todo.list_id, user_id)
     if not list_obj:
         return templates.TemplateResponse(
             request=request,
@@ -237,7 +243,7 @@ async def update_todo(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_item.html",
-        context={"todo": todo},
+        context={"todo": todo, "role": "owner"},
     )
 
 
@@ -258,8 +264,8 @@ async def toggle_todo(
             status_code=404,
         )
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
+    # Only the owner may change a todo
+    list_obj = _owned_list(db, todo.list_id, user_id)
     if not list_obj:
         return templates.TemplateResponse(
             request=request,
@@ -280,7 +286,7 @@ async def toggle_todo(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_item_with_oob.html",
-        context={"todo": todo, "list": list_obj, "count": count},
+        context={"todo": todo, "list": list_obj, "count": count, "role": "owner"},
     )
 
 
@@ -296,8 +302,8 @@ async def delete_todo(
     if not todo:
         return Response(status_code=404)
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
+    # Only the owner may change a todo
+    list_obj = _owned_list(db, todo.list_id, user_id)
     if not list_obj:
         return Response(status_code=403)
 
@@ -325,8 +331,8 @@ async def reorder_todo(
     if not todo:
         return Response(status_code=404)
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
+    # Only the owner may change a todo
+    list_obj = _owned_list(db, todo.list_id, user_id)
     if not list_obj:
         return Response(status_code=403)
 

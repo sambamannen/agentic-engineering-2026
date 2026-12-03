@@ -5,6 +5,7 @@
      data-todo-note="{{ (todo.note or '') | e }}"
      data-todo-due-date="{{ format_date_input(todo.due_date) }}"
      data-todo-priority="{{ todo.priority }}">
+    {% if role == "owner" %}
     <sl-icon name="grip-vertical" class="todo-drag-handle"></sl-icon>
     <div class="todo-checkbox">
         <sl-checkbox
@@ -14,6 +15,11 @@
             hx-swap="outerHTML">
         </sl-checkbox>
     </div>
+    {% else %}
+    <div class="todo-checkbox">
+        <sl-checkbox {% if todo.is_completed %}checked{% endif %} disabled></sl-checkbox>
+    </div>
+    {% endif %}
 
     <div class="todo-content">
         <span class="todo-title">{{ todo.title }}</span>
@@ -33,6 +39,7 @@
         </div>
     </div>
 
+    {% if role == "owner" %}
     <div class="todo-actions">
         <sl-icon-button name="pencil"
                         label="Edit todo"
@@ -45,4 +52,5 @@
                         onclick="confirmDeleteTodo('{{ todo.id }}', '{{ todo.title | e }}')">
         </sl-icon-button>
     </div>
+    {% endif %}
 </div>
