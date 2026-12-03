@@ -157,6 +157,15 @@ def _active_shares(db: Session, list_id: str) -> list[ListShare]:
     )
 
 
+def _recipients(request: Request, db: Session, list_obj: TodoList):
+    """Render the Share dialog's list of current recipients."""
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/share_recipients.html",
+        context={"list": list_obj, "shares": _active_shares(db, list_obj.id)},
+    )
+
+
 @router.post("/{list_id}/shares", response_class=HTMLResponse)
 async def share_list(
     request: Request,
@@ -192,15 +201,6 @@ async def share_list(
     db.commit()
 
     return _recipients(request, db, access.list)
-
-
-def _recipients(request: Request, db: Session, list_obj: TodoList):
-    """Render the Share dialog's list of current recipients."""
-    return templates.TemplateResponse(
-        request=request,
-        name="partials/share_recipients.html",
-        context={"list": list_obj, "shares": _active_shares(db, list_obj.id)},
-    )
 
 
 @router.get("/{list_id}/shares", response_class=HTMLResponse)

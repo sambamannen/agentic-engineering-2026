@@ -664,7 +664,7 @@ class TestNoAccessResponses:
         assert delete.status_code == 404 and delete.content == b""
 
 
-# Story S03: revoke and leave
+# Revoke and leave
 
 
 @pytest.fixture

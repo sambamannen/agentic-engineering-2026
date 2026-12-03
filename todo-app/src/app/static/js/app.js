@@ -135,7 +135,6 @@ function openShareDialog(id) {
     form.setAttribute('hx-post', `/api/lists/${id}/shares`);
     htmx.process(form);
 
-    // Load the current recipients, each with its Revoke action
     htmx.ajax('GET', `/api/lists/${id}/shares`, {
         target: '#share-result',
         swap: 'innerHTML'
