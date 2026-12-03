@@ -24,11 +24,10 @@ templates.env.globals["format_date"] = format_date
 templates.env.globals["format_date_input"] = format_date_input
 
 
-def _verify_list_access(db: Session, list_id: str, user_id: str) -> TodoList | None:
-    """Verify user owns the list and return it."""
-    return db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
+def _owned_list(db: Session, list_id: str, user_id: str) -> TodoList | None:
+    """Return the list when the caller owns it; a recipient or stranger gets None."""
+    access = get_list_access(db, list_id, user_id)
+    return access.list if access and access.role == "owner" else None
 
 
 def _get_list_todo_count(db: Session, list_id: str) -> int:
@@ -79,15 +78,23 @@ async def create_todo(
     db: Session = Depends(get_db),
 ):
     """Create a new todo (quick add with title only)."""
-    # Verify list access
-    list_obj = _verify_list_access(db, list_id, user_id)
-    if not list_obj:
+    # Verify list access before validating input
+    access = get_list_access(db, list_id, user_id)
+    if access and access.role != "owner":
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/error.html",
+            context={"error": "Not authorized"},
+            status_code=403,
+        )
+    if not access:
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
             context={"error": "List not found"},
             status_code=404,
         )
+    list_obj = access.list
 
     # Validate title
     if not title.strip():
@@ -187,8 +194,8 @@ async def update_todo(
             status_code=404,
         )
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
+    # Only the owner may change a todo
+    list_obj = _owned_list(db, todo.list_id, user_id)
     if not list_obj:
         return templates.TemplateResponse(
             request=request,
@@ -257,8 +264,8 @@ async def toggle_todo(
             status_code=404,
         )
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
+    # Only the owner may change a todo
+    list_obj = _owned_list(db, todo.list_id, user_id)
     if not list_obj:
         return templates.TemplateResponse(
             request=request,
@@ -295,8 +302,8 @@ async def delete_todo(
     if not todo:
         return Response(status_code=404)
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
+    # Only the owner may change a todo
+    list_obj = _owned_list(db, todo.list_id, user_id)
     if not list_obj:
         return Response(status_code=403)
 
@@ -324,8 +331,8 @@ async def reorder_todo(
     if not todo:
         return Response(status_code=404)
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
+    # Only the owner may change a todo
+    list_obj = _owned_list(db, todo.list_id, user_id)
     if not list_obj:
         return Response(status_code=403)
 

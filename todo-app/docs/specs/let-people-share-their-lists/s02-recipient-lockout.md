@@ -112,3 +112,13 @@
   - Depends on TI01–TI03.
   - **Verify**: `cmd: uv run pytest -q` – the whole suite passes, including `tests/test_todos.py`, `tests/test_todo_lists.py` and `tests/test_todos.py#TestTodoAccess` unchanged
   - **SATISFIES**: SC02
+
+
+## Implementation Observations
+
+- Todo-level routes (`update_todo`, `toggle_todo`, `delete_todo`, `reorder_todo`) authorize through `_owned_list` in `src/app/routes/todos.py`, a three-line wrapper over `get_list_access` that returns the list only for the owner, because recipient and no access share each route's existing 403 there. `create_todo`, `update_list` and `delete_list` call `get_list_access` directly, since recipient (403) and no access (404) differ.
+- Tidy: `update_list` in `src/app/routes/todo_lists.py` dropped an unused sidebar `lists` query that was never passed to its template, and now renders errors through the module's existing `_error` helper.
+- Verified: `uv run pytest -q tests/test_sharing.py::TestRecipientLockout` -> exit=0, 5 passed; `uv run pytest -q tests/test_sharing.py::TestNoAccessResponses` -> exit=0, 3 passed; `test -z "$(git grep -n _verify_list_access -- src)"` -> exit=0; `uv run pytest -q` (fast = full tier) -> exit=0, 100 passed; `tests/test_todos.py` and `tests/test_todo_lists.py` have no diff.
+- Note (review, Routing: Note) – `src/app/routes/todos.py` `create_todo`: the recipient branch is tested before the no-access branch, the reverse of `update_list`/`delete_list`; behaves correctly.
+- Note (review, Routing: Note) – `tests/test_sharing.py`: `todos_state` and the `TestRecipientLockout.shared` fixture's `TodoList(...)` call run past ~100 columns.
+- Reviewed: a fresh reviewer subagent (`andthen:review --quick --fix`, code lens, against this FIS) found no defect in the route changes and confirmed all four attested claims; it raised 3 LOW findings, fixed 1 (added a recipient blank-name list update to `test_list_update_and_delete`, so `update_list`'s access-before-validation ordering is pinned), and 2 stay open as Notes above.

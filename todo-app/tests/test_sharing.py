@@ -506,3 +506,150 @@ class TestShareJourney:
         assert b"completed" in opened.content
         for control in CHANGE_CONTROLS:
             assert control not in opened.content, control
+
+
+def list_state(db_session, todo_list: TodoList) -> tuple | None:
+    """Snapshot a list's editable fields, or None when it is gone."""
+    db_session.expire_all()
+    row = db_session.get(TodoList, todo_list.id)
+    return (row.name, row.description, row.color, row.position) if row else None
+
+
+def todos_state(db_session, todo_list: TodoList) -> list[tuple]:
+    """Snapshot every todo in a list: title, completion and position."""
+    db_session.expire_all()
+    todos = db_session.query(Todo).filter(Todo.list_id == todo_list.id).order_by(Todo.title).all()
+    return [(t.title, t.is_completed, t.position) for t in todos]
+
+
+class TestRecipientLockout:
+    """Test a recipient cannot change a shared list or its todos through any route."""
+
+    @pytest.fixture
+    def shared(self, db_session, owner, bob):
+        groceries = TodoList(
+            user_id=owner.id, name="Groceries", description="Weekly", color="#3b82f6", position=0
+        )
+        db_session.add(groceries)
+        db_session.commit()
+        make_todo(db_session, groceries, "Milk", position=0)
+        make_todo(db_session, groceries, "Bread", position=1)
+        make_share(db_session, groceries, bob)
+        return groceries
+
+    def test_list_update_and_delete(self, client, db_session, bob, shared):
+        """Test a recipient's list update and delete are refused and the list is unchanged."""
+        before = list_state(db_session, shared)
+        sign_in(client, bob)
+
+        update = client.put(
+            f"/api/lists/{shared.id}",
+            data={"name": "Mine", "description": "Taken", "color": "#ef4444"},
+        )
+        invalid_update = client.put(f"/api/lists/{shared.id}", data={"name": " "})
+        delete = client.delete(f"/api/lists/{shared.id}")
+
+        assert update.status_code == 403 and b"Not authorized" in update.content
+        assert invalid_update.status_code == 403
+        assert b"Not authorized" in invalid_update.content
+        assert b"required" not in invalid_update.content
+        assert delete.status_code == 403 and delete.content == b""
+        assert list_state(db_session, shared) == before == ("Groceries", "Weekly", "#3b82f6", 0)
+
+    @pytest.mark.parametrize("title", ["Eggs", ""])
+    def test_todo_create(self, client, db_session, bob, shared, title):
+        """Test a recipient's todo create is refused before its title is validated."""
+        sign_in(client, bob)
+
+        response = client.post("/api/todos", data={"list_id": shared.id, "title": title})
+
+        assert response.status_code == 403
+        assert b"Not authorized" in response.content
+        assert b"Title is required" not in response.content
+        assert len(todos_state(db_session, shared)) == 2
+
+    def test_todo_changes(self, client, db_session, bob, shared):
+        """Test a recipient's todo update, toggle, delete and reorder are refused."""
+        milk = db_session.query(Todo).filter(Todo.title == "Milk").one()
+        bread = db_session.query(Todo).filter(Todo.title == "Bread").one()
+        before = todos_state(db_session, shared)
+        sign_in(client, bob)
+
+        update = client.put(f"/api/todos/{milk.id}", data={"title": "Oat milk"})
+        invalid_update = client.put(f"/api/todos/{milk.id}", data={"title": ""})
+        toggle = client.patch(f"/api/todos/{milk.id}/toggle")
+        delete = client.delete(f"/api/todos/{bread.id}")
+        reorder = client.post(f"/api/todos/{bread.id}/reorder", data={"position": 0})
+
+        for response in (update, invalid_update, toggle):
+            assert response.status_code == 403 and b"Not authorized" in response.content
+        for response in (delete, reorder):
+            assert response.status_code == 403 and response.content == b""
+        assert todos_state(db_session, shared) == before == [
+            ("Bread", False, 1),
+            ("Milk", False, 0),
+        ]
+
+    def test_reorder_lists_skips_shared_list(self, client, db_session, bob, shared):
+        """Test a recipient's list reorder skips the shared list and orders only their own."""
+        a = make_list(db_session, bob, "A", position=0)
+        b = make_list(db_session, bob, "B", position=1)
+        sign_in(client, bob)
+
+        response = client.post("/api/lists/reorder", data={"list_id": [shared.id, b.id, a.id]})
+
+        assert response.status_code == 200
+        assert list_state(db_session, shared)[3] == 0
+        mine = db_session.query(TodoList).filter(TodoList.user_id == bob.id)
+        assert [lst.name for lst in mine.order_by(TodoList.position)] == ["B", "A"]
+        assert (b.position, a.position) == (1, 2)
+
+
+class TestNoAccessResponses:
+    """Test anyone without an active share gets today's response on every changing route."""
+
+    @pytest.fixture
+    def stranger(self, request, db_session, groceries):
+        user = make_user(db_session, f"{request.param}@example.com")
+        if request.param == "dave":
+            make_share(db_session, groceries, user, ended=True)
+        return user
+
+    @pytest.mark.parametrize("stranger", ["carol", "dave"], indirect=True)
+    def test_changing_routes(self, client, db_session, groceries, stranger):
+        """Test a stranger and an ended share get a nonexistent list's response and change nothing."""
+        milk = make_todo(db_session, groceries, "Milk", position=0)
+        make_todo(db_session, groceries, "Bread", position=1)
+        list_before = list_state(db_session, groceries)
+        todos_before = todos_state(db_session, groceries)
+        sign_in(client, stranger)
+
+        update = client.put(f"/api/lists/{groceries.id}", data={"name": "Mine"})
+        delete = client.delete(f"/api/lists/{groceries.id}")
+        create = client.post("/api/todos", data={"list_id": groceries.id, "title": "Eggs"})
+        todo_update = client.put(f"/api/todos/{milk.id}", data={"title": "Oat milk"})
+        toggle = client.patch(f"/api/todos/{milk.id}/toggle")
+        todo_delete = client.delete(f"/api/todos/{milk.id}")
+        reorder = client.post(f"/api/todos/{milk.id}/reorder", data={"position": 1})
+
+        for response in (update, create):
+            assert response.status_code == 404 and b"List not found" in response.content
+        assert delete.status_code == 404 and delete.content == b""
+        for response in (todo_update, toggle):
+            assert response.status_code == 403 and b"Not authorized" in response.content
+        for response in (todo_delete, reorder):
+            assert response.status_code == 403 and response.content == b""
+        assert list_state(db_session, groceries) == list_before
+        assert todos_state(db_session, groceries) == todos_before
+
+    def test_unknown_list_id(self, authenticated_client):
+        """Test a list id that does not exist gives the same list-level responses."""
+        update = authenticated_client.put("/api/lists/no-such-list", data={"name": "Mine"})
+        delete = authenticated_client.delete("/api/lists/no-such-list")
+        create = authenticated_client.post(
+            "/api/todos", data={"list_id": "no-such-list", "title": "Eggs"}
+        )
+
+        for response in (update, create):
+            assert response.status_code == 404 and b"List not found" in response.content
+        assert delete.status_code == 404 and delete.content == b""

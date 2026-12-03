@@ -78,9 +78,19 @@
       "dependsOn": [
         "S01"
       ],
-      "status": "pending",
+      "status": "done",
       "fis": "s02-recipient-lockout.md",
-      "completedTaskIds": [],
+      "completedTaskIds": [
+        "TI01",
+        "TI02",
+        "TI03",
+        "TI04",
+        "TI05"
+      ],
+      "verified": {
+        "at": "2026-12-03T08:56Z",
+        "summary": "uv run pytest -q -> exit=0, 100 passed in 3.57s"
+      },
       "scope": "Every route that changes a list or its todos goes through the access helper: a recipient gets 403 and nothing changes, and a user without access gets the response that route gives a nonexistent list today. Retires the old todo-level ownership check. Covers the PRD's Security requirements route by route.",
       "sourceRefs": [
         "docs/specs/let-people-share-their-lists/prd.md#fr3-shared-with-me",

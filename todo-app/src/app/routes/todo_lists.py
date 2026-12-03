@@ -209,17 +209,12 @@ async def update_list(
     db: Session = Depends(get_db),
 ):
     """Update a todo list."""
-    list_obj = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
-
-    if not list_obj:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "List not found"},
-            status_code=404,
-        )
+    access = get_list_access(db, list_id, user_id)
+    if not access:
+        return _error(request, "List not found", 404)
+    if access.role != "owner":
+        return _error(request, "Not authorized", 403)
+    list_obj = access.list
 
     # Validate name
     if not name.strip():
@@ -242,20 +237,11 @@ async def update_list(
     db.commit()
     db.refresh(list_obj)
 
-    # Get updated sidebar
-    lists = (
-        db.query(TodoList)
-        .filter(TodoList.user_id == user_id)
-        .order_by(TodoList.position)
-        .all()
-    )
-
-    response = templates.TemplateResponse(
+    return templates.TemplateResponse(
         request=request,
         name="partials/todo_list_item.html",
         context={"list": list_obj, "active_list": list_obj},
     )
-    return response
 
 
 @router.delete("/{list_id}")
@@ -266,14 +252,13 @@ async def delete_list(
     db: Session = Depends(get_db),
 ):
     """Delete a todo list (CASCADE deletes todos)."""
-    list_obj = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
-
-    if not list_obj:
+    access = get_list_access(db, list_id, user_id)
+    if not access:
         return Response(status_code=404)
+    if access.role != "owner":
+        return Response(status_code=403)
 
-    db.delete(list_obj)
+    db.delete(access.list)
     db.commit()
 
     response = Response(status_code=200)
