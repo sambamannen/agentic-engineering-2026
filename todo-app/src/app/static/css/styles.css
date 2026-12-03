@@ -692,5 +692,13 @@ sl-button sl-icon[slot="prefix"] {
 
 .share-recipients {
     margin: 0;
-    padding-left: 1.25rem;
+    padding: 0;
+    list-style: none;
+}
+
+.share-recipient {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
 }

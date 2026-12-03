@@ -662,3 +662,261 @@ class TestNoAccessResponses:
         for response in (update, create):
             assert response.status_code == 404 and b"List not found" in response.content
         assert delete.status_code == 404 and delete.content == b""
+
+
+# Story S03: revoke and leave
+
+
+@pytest.fixture
+def carol(db_session):
+    return make_user(db_session, "carol@example.com")
+
+
+def ended_times(db_session) -> dict:
+    """Map every share id to its end time, read fresh from the database."""
+    db_session.expire_all()
+    return {share.id: share.ended_at for share in db_session.query(ListShare).all()}
+
+
+def recipients(client, todo_list):
+    """Ask for a list's recipients, as the Share dialog does when it opens."""
+    return client.get(f"/api/lists/{todo_list.id}/shares")
+
+
+def revoke(client, todo_list, share):
+    """Revoke a share from a list's Share dialog."""
+    return client.delete(f"/api/lists/{todo_list.id}/shares/{share.id}")
+
+
+def leave(client, todo_list):
+    """Leave a list shared with the signed-in user."""
+    return client.post(f"/api/lists/{todo_list.id}/leave")
+
+
+def shared_with_me_names(client) -> bytes:
+    """Return the "Shared with me" section of the signed-in user's /app page."""
+    page = client.get("/app").content
+    start = page.find(b'id="shared-lists"')
+    return page[start:] if start != -1 else b""
+
+
+class TestRecipientList:
+    """Test the Share dialog's list of current recipients."""
+
+    def test_lists_active_recipients_only(self, client, db_session, owner, bob, carol, groceries):
+        """Test the dialog lists active recipients with a Revoke action, not ended ones."""
+        dave = make_user(db_session, "dave@example.com")
+        bob_share = make_share(db_session, groceries, bob)
+        carol_share = make_share(db_session, groceries, carol)
+        make_share(db_session, groceries, dave, ended=True)
+        sign_in(client, owner)
+
+        response = recipients(client, groceries)
+
+        assert response.status_code == 200
+        assert b"bob@example.com" in response.content
+        assert b"carol@example.com" in response.content
+        assert b"dave@example.com" not in response.content
+        assert response.content.index(b"bob@example.com") < response.content.index(b"carol@example.com")
+        for share in (bob_share, carol_share):
+            assert f'hx-delete="/api/lists/{groceries.id}/shares/{share.id}"'.encode() in response.content
+        assert response.content.count(b"hx-delete") == 2
+
+    def test_not_shared_with_anyone(self, client, db_session, owner):
+        """Test a list without shares says it is not shared with anyone."""
+        trip = make_list(db_session, owner, "Trip")
+        sign_in(client, owner)
+
+        response = recipients(client, trip)
+
+        assert response.status_code == 200
+        assert b"This list is not shared with anyone." in response.content
+
+    def test_only_owner_sees_recipients(self, client, db_session, bob, carol, groceries):
+        """Test a recipient gets 403 and a stranger the 404 a nonexistent list gets."""
+        make_share(db_session, groceries, bob)
+        eve = make_user(db_session, "eve@example.com")
+
+        sign_in(client, bob)
+        as_recipient = recipients(client, groceries)
+        assert as_recipient.status_code == 403
+        assert b"Not authorized" in as_recipient.content
+        assert b"carol@example.com" not in as_recipient.content
+
+        sign_in(client, eve)
+        as_stranger = recipients(client, groceries)
+        unknown = client.get("/api/lists/no-such-list/shares")
+        assert as_stranger.status_code == unknown.status_code == 404
+        assert b"List not found" in as_stranger.content
+        assert b"List not found" in unknown.content
+
+
+class TestRevoke:
+    """Test the owner revoking a recipient."""
+
+    def test_owner_revokes_recipient(self, client, db_session, owner, bob, carol, groceries):
+        """Test revoking ends Bob's share, keeps Carol's and refuses Bob's open page."""
+        bob_share = make_share(db_session, groceries, bob)
+        carol_share = make_share(db_session, groceries, carol)
+        sign_in(client, owner)
+
+        response = revoke(client, groceries, bob_share)
+
+        assert response.status_code == 200
+        assert b"carol@example.com" in response.content
+        assert b"bob@example.com" not in response.content
+        ended = ended_times(db_session)
+        assert ended[bob_share.id] is not None
+        assert ended[carol_share.id] is None
+        assert share_count(db_session) == 2
+
+        sign_in(client, bob)
+        assert b"Groceries" not in shared_with_me_names(client)
+        page = client.get(f"/app/lists/{groceries.id}", follow_redirects=False)
+        fragment = client.get(f"/api/lists/{groceries.id}")
+        assert page.status_code == 302 and page.headers["location"] == "/app"
+        assert fragment.status_code == 404 and b"List not found" in fragment.content
+
+    def test_only_owner_revokes(self, client, db_session, owner, bob, carol, groceries):
+        """Test recipient, stranger and mismatched revokes are refused and change nothing."""
+        make_share(db_session, groceries, bob)
+        carol_share = make_share(db_session, groceries, carol)
+        dave = make_user(db_session, "dave@example.com")
+        ended_share = make_share(db_session, groceries, dave, ended=True)
+        eve = make_user(db_session, "eve@example.com")
+        other = make_list(db_session, owner, "Trip", position=1)
+        foreign_share = make_share(db_session, other, eve)
+        before = ended_times(db_session)
+
+        sign_in(client, bob)
+        as_recipient = revoke(client, groceries, carol_share)
+        assert as_recipient.status_code == 403
+        assert b"Not authorized" in as_recipient.content
+
+        sign_in(client, eve)
+        as_stranger = revoke(client, groceries, carol_share)
+        unknown = client.delete(f"/api/lists/no-such-list/shares/{carol_share.id}")
+        assert as_stranger.status_code == unknown.status_code == 404
+        assert b"List not found" in as_stranger.content
+
+        sign_in(client, owner)
+        for share in (ended_share, foreign_share):
+            mismatched = revoke(client, groceries, share)
+            assert mismatched.status_code == 404
+            assert b"not found" in mismatched.content
+
+        assert ended_times(db_session) == before
+
+
+class TestLeave:
+    """Test a recipient leaving a shared list."""
+
+    def test_recipient_leaves(self, client, db_session, owner, bob, groceries):
+        """Test leaving ends the share, redirects to /app and leaves the owner's dialog."""
+        share = make_share(db_session, groceries, bob)
+        sign_in(client, bob)
+
+        response = leave(client, groceries)
+
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"] == "/app"
+        assert ended_times(db_session)[share.id] is not None
+        assert share_count(db_session) == 1
+        assert b"Groceries" not in shared_with_me_names(client)
+
+        sign_in(client, owner)
+        assert b"bob@example.com" not in recipients(client, groceries).content
+
+    def test_nothing_to_leave(self, client, db_session, owner, groceries):
+        """Test the owner gets 403, and a stranger and an ended share get 404."""
+        eve = make_user(db_session, "eve@example.com")
+        dave = make_user(db_session, "dave@example.com")
+        make_share(db_session, groceries, dave, ended=True)
+        before = ended_times(db_session)
+
+        sign_in(client, owner)
+        as_owner = leave(client, groceries)
+        assert as_owner.status_code == 403
+        assert b"Not authorized" in as_owner.content
+
+        for user in (eve, dave):
+            sign_in(client, user)
+            response = leave(client, groceries)
+            assert response.status_code == 404
+            assert b"List not found" in response.content
+            assert "HX-Redirect" not in response.headers
+
+        assert ended_times(db_session) == before
+
+
+class TestRevokeLeaveControls:
+    """Test the Revoke and Leave controls are offered to the right user."""
+
+    def test_owner_gets_share_and_no_leave(self, client, db_session, owner, bob, groceries):
+        """Test the owner's page has Share but no Leave, and Share loads the recipients."""
+        share = make_share(db_session, groceries, bob)
+        sign_in(client, owner)
+
+        page = client.get(f"/app/lists/{groceries.id}")
+        fragment = client.get(f"/api/lists/{groceries.id}")
+        dialog = recipients(client, groceries)
+        script = client.get("/static/js/app.js")
+
+        assert b"share-list-header-btn" in page.content
+        for response in (page, fragment):
+            assert b"leave-list-header-btn" not in response.content
+        assert b"/api/lists/${id}/shares" in script.content
+        assert b"htmx.ajax('GET'" in script.content
+        assert f'hx-delete="/api/lists/{groceries.id}/shares/{share.id}"'.encode() in dialog.content
+        assert dialog.content.count(b"revoke-share-btn") == 1
+
+    def test_recipient_gets_leave_and_no_revoke(self, client, db_session, bob, groceries):
+        """Test the recipient's page and fragment hold Leave and no Revoke control."""
+        make_share(db_session, groceries, bob)
+        sign_in(client, bob)
+
+        page = client.get(f"/app/lists/{groceries.id}")
+        fragment = client.get(f"/api/lists/{groceries.id}")
+        script = client.get("/static/js/app.js")
+
+        for response in (page, fragment):
+            assert b"leave-list-header-btn" in response.content
+            assert b"revoke-share-btn" not in response.content
+            assert b"hx-delete" not in response.content
+        assert b"/api/lists/${pendingDelete.id}/leave" in script.content
+
+
+class TestReshare:
+    """Test sharing again after a share was revoked or left."""
+
+    def test_reshare_after_revoke_and_leave(self, client, db_session, owner, bob, carol, groceries):
+        """Test re-sharing creates a new active share beside each ended one."""
+        bob_share = make_share(db_session, groceries, bob)
+        make_share(db_session, groceries, carol)
+
+        sign_in(client, owner)
+        assert revoke(client, groceries, bob_share).status_code == 200
+        sign_in(client, carol)
+        assert leave(client, groceries).status_code == 200
+
+        sign_in(client, owner)
+        for email in ("bob@example.com", "carol@example.com"):
+            response = client.post(f"/api/lists/{groceries.id}/shares", data={"email": email})
+            assert response.status_code == 200
+            assert b"share-recipients" in response.content
+
+        db_session.expire_all()
+        for user in (bob, carol):
+            rows = db_session.query(ListShare).filter(ListShare.recipient_id == user.id).all()
+            assert len(rows) == 2
+            assert sorted(row.ended_at is None for row in rows) == [False, True]
+            active = next(row for row in rows if row.ended_at is None)
+            assert active.first_opened_at is None
+
+        dialog = recipients(client, groceries).content
+        assert dialog.count(b"bob@example.com") == 1
+        assert dialog.count(b"carol@example.com") == 1
+
+        for user in (bob, carol):
+            sign_in(client, user)
+            assert b"Groceries" in shared_with_me_names(client)

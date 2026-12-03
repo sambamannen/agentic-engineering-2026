@@ -135,15 +135,28 @@ function openShareDialog(id) {
     form.setAttribute('hx-post', `/api/lists/${id}/shares`);
     htmx.process(form);
 
+    // Load the current recipients, each with its Revoke action
+    htmx.ajax('GET', `/api/lists/${id}/shares`, {
+        target: '#share-result',
+        swap: 'innerHTML'
+    });
+
     dialog.show();
 }
 
-// Delete confirmations
+// Delete confirmations (also used to confirm leaving a shared list)
 let pendingDelete = null;
+
+function setConfirmLabels(title, action) {
+    document.getElementById('delete-confirm-dialog').label = title;
+    document.getElementById('delete-confirm-btn').textContent = action;
+}
 
 function confirmDeleteList(id, name) {
     const dialog = document.getElementById('delete-confirm-dialog');
     const message = document.getElementById('delete-confirm-message');
+
+    setConfirmLabels('Confirm Delete', 'Delete');
 
     message.textContent = `Are you sure you want to delete "${name}"? All todos in this list will also be deleted.`;
 
@@ -159,10 +172,27 @@ function confirmDeleteTodo(id, title) {
     const dialog = document.getElementById('delete-confirm-dialog');
     const message = document.getElementById('delete-confirm-message');
 
+    setConfirmLabels('Confirm Delete', 'Delete');
+
     message.textContent = `Are you sure you want to delete "${title}"?`;
 
     pendingDelete = {
         type: 'todo',
+        id: id
+    };
+
+    dialog.show();
+}
+
+function confirmLeaveList(id, name) {
+    const dialog = document.getElementById('delete-confirm-dialog');
+    const message = document.getElementById('delete-confirm-message');
+
+    setConfirmLabels('Leave list', 'Leave');
+    message.textContent = `Leave "${name}"? It will no longer be shared with you.`;
+
+    pendingDelete = {
+        type: 'leave',
         id: id
     };
 
@@ -176,6 +206,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (confirmBtn) {
         confirmBtn.addEventListener('click', () => {
             if (!pendingDelete) return;
+
+            if (pendingDelete.type === 'leave') {
+                // The response's HX-Redirect takes the recipient back to /app
+                htmx.ajax('POST', `/api/lists/${pendingDelete.id}/leave`, { swap: 'none' });
+                document.getElementById('delete-confirm-dialog').hide();
+                pendingDelete = null;
+                return;
+            }
 
             const url = pendingDelete.type === 'list'
                 ? `/api/lists/${pendingDelete.id}`
@@ -272,6 +310,17 @@ document.addEventListener('DOMContentLoaded', () => {
             const listContent = document.getElementById('list-content');
             if (listContent) {
                 openShareDialog(listContent.dataset.listId);
+            }
+        });
+
+        handleIconButtonClick('.leave-list-header-btn', function(e) {
+            e.stopPropagation();
+            const listContent = document.getElementById('list-content');
+            if (listContent) {
+                confirmLeaveList(
+                    listContent.dataset.listId,
+                    listContent.dataset.listName
+                );
             }
         });
 

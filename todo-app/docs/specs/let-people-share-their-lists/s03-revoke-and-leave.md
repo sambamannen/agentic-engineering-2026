@@ -121,3 +121,25 @@
   - Story S01's already-shared check counts active shares only, and S01 proves it; this test confirms re-sharing after a revoke.
   - **Verify**: `tests/test_sharing.py#TestReshare` – S06 through the real routes: revoke Bob, Carol leaves, owner re-shares both; two rows per recipient, one ended, one active with `first_opened_at` empty; the recipients response lists each email once; both recipients' `/app` shows "Groceries" under "Shared with me"
   - **SATISFIES**: S06
+
+
+## Implementation Observations
+
+- ASSUMPTION: a revoke whose share id is ended or belongs to another list answers 404 with the error partial "Share not found" (the FIS fixes the status, not the copy) – a copy decision would change only that string.
+- ASSUMPTION: the Revoke response and the opening load both swap into the dialog's existing `#share-result`, so a share error and the recipient list share one slot, as story S01 left it – a design pass separating the two would add a second target.
+- ASSUMPTION: Leave uses the `box-arrow-left` icon button in the list header, matching the owner's icon-button actions – a design pass would choose the control.
+- Tidy: `app.html`'s Share form cleared the email field on any request bubbling from inside it; it now clears only on its own Share submit (`event.detail.elt === this`), so a Revoke does not wipe a half-typed email.
+- Tidy: `confirmDeleteList`/`confirmDeleteTodo` reset the shared confirmation dialog's title and button through `setConfirmLabels`, so the "Leave" labels never carry over into a delete.
+- NOTICED BUT NOT TOUCHING: `app.js`'s `initButtonHandlers` re-attaches click listeners to every matching button on each `htmx:afterSwap`, so a header button can accumulate duplicate listeners (pre-existing for edit/delete/share; Leave follows the same pattern). Harmless for opening a dialog, but a delegated listener would remove it.
+- Tests were written directly in `tests/test_sharing.py` following the file's existing helpers and conventions, red before the routes existed (10 failed), rather than through a separate `andthen:testing` invocation.
+
+#### Chain Attestation
+
+- [OC01] An owner sees and revokes recipients: scenarios S01–S03 are carried by TI01 (`GET /api/lists/{id}/shares`), TI02 (`DELETE /api/lists/{id}/shares/{share_id}`) and TI04 (`openShareDialog` loads the recipients; one `revoke-share-btn` per active share), proved by `TestRecipientList`, `TestRevoke` and `TestRevokeLeaveControls`.
+- [OC02] A recipient leaves and lands on `/app`: scenarios S04–S05 are carried by TI03 (`POST /api/lists/{id}/leave` → `HX-Redirect: /app`, owner 403, no access 404) and TI04 (recipient-only `leave-list-header-btn` → `confirmLeaveList` → POST), proved by `TestLeave` and `TestRevokeLeaveControls`.
+- [OC03] Ended shares lose access but stay recorded, and re-sharing starts fresh: scenarios S02–S04 and S06 are carried by TI02/TI03 setting `ended_at` only (SC01) and TI05, proved by `TestRevoke`, `TestLeave` (row count unchanged, `ended_at` set) and `TestReshare`; mutating either route to remove the row turns those tests red.
+
+#### Review
+
+- Visual: fresh `andthen:visual-validation` pass over the six Share/Revoke/Leave/Delete-label states, light and dark at 1280x800 – all pass, no P1/P2. P3 (Routing: Note): Revoke is a blue text button where Leave/Delete are red; it sits ~12px inside the email field's right edge. P3 (Routing: Note, pre-existing S01): an empty shared list tells a recipient "Add your first task above!" although they have no add input.
+- Reviewed: fresh reviewer, `andthen:review --quick --fix` (code and gap lenses) against this FIS – 3 findings, OC01–OC03 claims held; fixed: Revoke button sent the Share form's typed email in the DELETE query string (added `hx-params="none"`); open (Note): share errors and the recipient list share `#share-result` (declared ASSUMPTION), duplicate listeners from `initButtonHandlers` (pre-existing, NOTICED BUT NOT TOUCHING). Suite after the fix: 110 passed.

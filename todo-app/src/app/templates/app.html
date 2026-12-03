@@ -163,7 +163,7 @@
     <form id="share-list-form"
           hx-target="#share-result"
           hx-swap="innerHTML"
-          hx-on::after-request="if (event.detail.xhr.responseText.includes('share-recipients')) document.getElementById('share-email').value = ''">
+          hx-on::after-request="if (event.detail.elt === this && event.detail.xhr.responseText.includes('share-recipients')) document.getElementById('share-email').value = ''">
         <div class="form-group">
             <label for="share-email">Email of the person to share with</label>
             <sl-input id="share-email" name="email" type="email" placeholder="name@example.com"></sl-input>

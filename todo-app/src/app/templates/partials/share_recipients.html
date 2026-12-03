@@ -2,7 +2,18 @@
 <p class="share-recipients-label">Shared with</p>
 <ul class="share-recipients">
     {% for share in shares %}
-    <li class="share-recipient" id="share-{{ share.id }}">{{ share.recipient.email }}</li>
+    <li class="share-recipient" id="share-{{ share.id }}">
+        <span class="share-recipient-email">{{ share.recipient.email }}</span>
+        <sl-button size="small"
+                   variant="text"
+                   class="revoke-share-btn"
+                   hx-delete="/api/lists/{{ list.id }}/shares/{{ share.id }}"
+                   hx-params="none"
+                   hx-target="#share-result"
+                   hx-swap="innerHTML">
+            Revoke
+        </sl-button>
+    </li>
     {% endfor %}
 </ul>
 {% else %}

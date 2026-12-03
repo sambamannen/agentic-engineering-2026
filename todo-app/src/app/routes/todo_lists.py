@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.access import get_list_access
 from app.core.deps import get_current_user_id
-from app.database import ListShare, Todo, TodoList, User, get_db
+from app.database import ListShare, Todo, TodoList, User, get_db, utc_now
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
 
 router = APIRouter(prefix="/api/lists", tags=["lists"])
@@ -191,11 +191,90 @@ async def share_list(
     db.add(ListShare(list_id=list_id, recipient_id=recipient.id))
     db.commit()
 
+    return _recipients(request, db, access.list)
+
+
+def _recipients(request: Request, db: Session, list_obj: TodoList):
+    """Render the Share dialog's list of current recipients."""
     return templates.TemplateResponse(
         request=request,
         name="partials/share_recipients.html",
-        context={"list": access.list, "shares": _active_shares(db, list_id)},
+        context={"list": list_obj, "shares": _active_shares(db, list_obj.id)},
     )
+
+
+@router.get("/{list_id}/shares", response_class=HTMLResponse)
+async def get_shares(
+    request: Request,
+    list_id: str,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+    db: Session = Depends(get_db),
+):
+    """List a list's current recipients, for its owner."""
+    access = get_list_access(db, list_id, user_id)
+    if not access:
+        return _error(request, "List not found", 404)
+    if access.role != "owner":
+        return _error(request, "Not authorized", 403)
+
+    return _recipients(request, db, access.list)
+
+
+@router.delete("/{list_id}/shares/{share_id}", response_class=HTMLResponse)
+async def revoke_share(
+    request: Request,
+    list_id: str,
+    share_id: str,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+    db: Session = Depends(get_db),
+):
+    """End one active share of the owner's list; the row stays for measurement."""
+    access = get_list_access(db, list_id, user_id)
+    if not access:
+        return _error(request, "List not found", 404)
+    if access.role != "owner":
+        return _error(request, "Not authorized", 403)
+
+    share = (
+        db.query(ListShare)
+        .filter(
+            ListShare.id == share_id,
+            ListShare.list_id == list_id,
+            ListShare.ended_at.is_(None),
+        )
+        .first()
+    )
+    if not share:
+        return _error(request, "Share not found", 404)
+
+    # End, never delete: removing it from list.shares would hard-delete it (ADR-003)
+    share.ended_at = utc_now()
+    db.commit()
+
+    return _recipients(request, db, access.list)
+
+
+@router.post("/{list_id}/leave", response_class=HTMLResponse)
+async def leave_list(
+    request: Request,
+    list_id: str,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+    db: Session = Depends(get_db),
+):
+    """End the caller's own share of a list and go back to their own lists."""
+    access = get_list_access(db, list_id, user_id)
+    if not access:
+        return _error(request, "List not found", 404)
+    if access.role != "recipient":
+        return _error(request, "Not authorized", 403)
+
+    # End, never delete: removing it from list.shares would hard-delete it (ADR-003)
+    access.share.ended_at = utc_now()
+    db.commit()
+
+    response = Response(status_code=200)
+    response.headers["HX-Redirect"] = "/app"
+    return response
 
 
 @router.put("/{list_id}", response_class=HTMLResponse)

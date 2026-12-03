@@ -108,9 +108,19 @@
       "dependsOn": [
         "S02"
       ],
-      "status": "pending",
+      "status": "done",
       "fis": "s03-revoke-and-leave.md",
-      "completedTaskIds": [],
+      "completedTaskIds": [
+        "TI01",
+        "TI02",
+        "TI03",
+        "TI04",
+        "TI05"
+      ],
+      "verified": {
+        "at": "2026-12-03T09:05Z",
+        "summary": "uv run pytest -q -> exit=0, 110 passed in 4.52s"
+      },
       "scope": "The owner's Share dialog lists current recipients and revokes each one; a recipient leaves a shared list from its page and lands back on their own lists. Both end the share rather than delete it, so access goes away while the share stays countable, and sharing again afterwards creates a new share.",
       "sourceRefs": [
         "docs/specs/let-people-share-their-lists/prd.md#fr2-manage-recipients",
