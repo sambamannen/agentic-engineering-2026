@@ -468,7 +468,7 @@ Partition map: S01-share-and-view(14 files), S02-recipient-lockout(4 files), S03
 
 - **Finding 1 - Leave test does not detect a Leave that ends other recipients' shares** - RESOLVED - test_recipient_leaves shares with Carol and asserts her share stays active; leave-ends-all mutant fails
 - **Finding 2 - First-open tests do not pin recording to this share only** - RESOLVED - new TestFirstOpen::test_reshare_unopened_records_on_new_share_only; list+recipient filter mutant fails
-- **Finding 3 - reorder_lists lockout test cannot detect the regression it guards** - SURFACED - routed Note; S02 FIS scenario S05 fixes position 0 and posted order, amend it before changing the test
+- **Finding 3 - reorder_lists lockout test cannot detect the regression it guards** - RESOLVED - user-approved round: S02 FIS S05 amended (scenario-only) to position 3; test sets it and asserts it stays 3; owner-filter mutant now fails (old test passes on it)
 - **Finding 4 - "Shared with me" entries are not keyboard reachable** - SURFACED - routed Note; parity with own-list sidebar items, fix shape not unique
 - **Finding 5 - Zero incomplete count in "Shared with me" is never asserted** - RESOLVED - S06 test asserts list-count 0 inside the Trip entry; count() mutant fails
 - **Finding 6 - Recipient checkbox completion state is never asserted** - RESOLVED - test_page_and_fragment asserts checked+disabled on the completed todo only; mutant fails

@@ -44,7 +44,7 @@
   - **Then** each gets exactly what a nonexistent list gives today – list update and todo create 404 "List not found", list delete a bare 404, todo update and toggle 403 "Not authorized", todo delete and reorder a bare 403 – and nothing changes; a list update, delete and todo create on a list id that does not exist give the same responses
 
 - **S05 [OC01] A recipient's sidebar reorder cannot move a shared list**
-  - **Given** Bob owns lists "A" (position 0) and "B" (position 1), and is a recipient of the owner's "Groceries" at position 0 in the owner's order
+  - **Given** Bob owns lists "A" (position 0) and "B" (position 1), and is a recipient of the owner's "Groceries" at position 3 in the owner's order, so no index Bob posts can leave its position unchanged by accident
   - **When** Bob posts a list reorder naming "Groceries", "B", "A" in that order
   - **Then** "Groceries" keeps its position in the owner's order, and Bob's own lists take the order "B", "A"
 
@@ -122,3 +122,4 @@
 - Note (review, Routing: Note) – `src/app/routes/todos.py` `create_todo`: the recipient branch is tested before the no-access branch, the reverse of `update_list`/`delete_list`; behaves correctly.
 - Note (review, Routing: Note) – `tests/test_sharing.py`: `todos_state` and the `TestRecipientLockout.shared` fixture's `TodoList(...)` call run past ~100 columns.
 - Reviewed: a fresh reviewer subagent (`andthen:review --quick --fix`, code lens, against this FIS) found no defect in the route changes and confirmed all four attested claims; it raised 3 LOW findings, fixed 1 (added a recipient blank-name list update to `test_list_update_and_delete`, so `update_list`'s access-before-validation ordering is pinned), and 2 stay open as Notes above.
+- Amendment (scenario-only, after mixed review 2026-12-03 Finding 3): S05's Given moved "Groceries" from position 0 to position 3. At 0 it was posted first, at index 0, so a reorder that wrongly wrote it stored the same value and the test could not fail; dropping the owner filter from `reorder_lists` passed the whole suite. Tags, Proof path and assertions are unchanged; the test sets position 3 in its setup.

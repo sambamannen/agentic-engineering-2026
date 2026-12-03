@@ -615,12 +615,14 @@ class TestRecipientLockout:
         """Test a recipient's list reorder skips the shared list and orders only their own."""
         a = make_list(db_session, bob, "A", position=0)
         b = make_list(db_session, bob, "B", position=1)
+        shared.position = 3
+        db_session.commit()
         sign_in(client, bob)
 
         response = client.post("/api/lists/reorder", data={"list_id": [shared.id, b.id, a.id]})
 
         assert response.status_code == 200
-        assert list_state(db_session, shared)[3] == 0
+        assert list_state(db_session, shared)[3] == 3
         mine = db_session.query(TodoList).filter(TodoList.user_id == bob.id)
         assert [lst.name for lst in mine.order_by(TodoList.position)] == ["B", "A"]
         assert (b.position, a.position) == (1, 2)
