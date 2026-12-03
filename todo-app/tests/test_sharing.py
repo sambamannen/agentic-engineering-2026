@@ -1048,7 +1048,7 @@ class TestFirstOpen:
         assert old_time is not None
 
         sign_in(client, owner)
-        assert client.delete(f"/api/lists/{groceries.id}/shares/{old.id}").status_code == 200
+        assert revoke(client, groceries, old).status_code == 200
         reshare = client.post(f"/api/lists/{groceries.id}/shares", data={"email": "bob@example.com"})
         assert reshare.status_code == 200
         db_session.expire_all()
