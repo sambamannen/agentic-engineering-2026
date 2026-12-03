@@ -14,6 +14,7 @@ Create a missing document and its entry here from `project-document-templates.md
 
 - **Decisions** – `docs/DECISIONS.md`: ADR index and Still Current notes. Read before proposing or changing a design or architecture choice; settled decisions are not relitigated without new evidence.
 - **ADRs** – `docs/adrs/`. Read the ADR a decision cites before revisiting it; add one per new decision.
+- **Learnings** – `docs/LEARNINGS.md`. Read at task start; add a bullet when bitten by a non-obvious failure.
 
 ## Conventions
 
